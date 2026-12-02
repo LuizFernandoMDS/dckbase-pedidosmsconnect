@@ -5,6 +5,7 @@ const flowViews=['Limpeza de SPN','Envio de SMS','Portabilidades em conclusão']
 let workView=flowViews[0];
 const dayAt=iso=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));
 const afterHours=(iso,h)=>new Date(Date.parse(iso)+h*3600000).toISOString();
+const smsDeadline=flow=>flow.smsDueAt||afterHours(flow.spnAt,defaultSmsHours);
 function agendaItem(o,l,now){
  const flow=l.flow||{}, attempt=flow.spnAt;
  const sms=flow.smsAt||l.sms;
@@ -14,8 +15,8 @@ function agendaItem(o,l,now){
   case correctionStage: label='Corrigir cedente e refazer SPN';break;
   case 'SPN solicitado':
    if(!attempt){label='Informar horário da solicitação';break}
-   time=afterHours(attempt,24);target=dayAt(time);
-   label=time<=now?'SMS pendente · conferir SPN no VivoCorp':'Aguardando 24 horas';break;
+   time=smsDeadline(flow);target=dayAt(time);
+   label=time<=now?'SMS pendente · conferir SPN no VivoCorp':'Aguardando prazo do SPN';break;
   case 'SPN liberado':label='Tentar envio de SMS';break;
   case 'SMS enviado':
    if(flow.acceptedAt){target=plus3(dayAt(flow.acceptedAt));label='SMS aceito e refletido';break}
@@ -30,7 +31,7 @@ function transitionFlow(line,before,now){
  const flow={...line.flow};
  if(line.stage!==before?.stage){
   if(line.stage==='SPN solicitado'){
-   flow.attempts=[...(flow.attempts||[]),now];flow.spnAt=now;
+   flow.attempts=[...(flow.attempts||[]),now];flow.spnAt=now;flow.smsDueAt=afterHours(now,noticeSettings.smsHours);
    delete flow.smsAt;delete flow.remindedAt;delete flow.acceptedAt;
   }
   if(line.stage==='SPN liberado'){delete flow.smsAt;delete flow.remindedAt}
@@ -152,7 +153,7 @@ function actOnAgenda({o,l,flow},action){
    const at=Date.parse(form.get('spnAt')+'-03:00');
    if(!Number.isFinite(at)||at>Date.now())return showValidation('Informe uma data e hora de solicitação que já ocorreu.');
    const iso=new Date(at).toISOString();
-   nextLine.flow.spnAt=iso;nextLine.flow.attempts=[...(flow.attempts||[]),iso];
+   nextLine.flow.spnAt=iso;nextLine.flow.smsDueAt=afterHours(iso,noticeSettings.smsHours);nextLine.flow.attempts=[...(flow.attempts||[]),iso];
   }
   if(action==='error'){
    const reason=String(form.get('reason')).trim();
@@ -175,17 +176,27 @@ function importFlowDate(raw){
 for(const id of ['agendaDateMode','agendaFrom','agendaTo','agendaOpen'])$(id).onchange=render;
 const lastDeadlineAlertKey='dckbase-alertas-de-prazo';
 let shownDeadlines={};
+const dismissedDeadlineIds=new Set();
+let visibleDeadlineIds=[];
+$('dismissDeadlines').onclick=()=>{
+ for(const id of visibleDeadlineIds)dismissedDeadlineIds.add(id);
+ $('deadlineAlerts').hidden=true;
+};
 try{shownDeadlines=JSON.parse(localStorage.getItem(lastDeadlineAlertKey)||'{}')||{}}catch{}
 function checkDeadlines(){
  const now=new Date().toISOString();
  const tasks=data.flatMap(o=>o.lines.map(l=>agendaItem(o,l,now))).filter(x=>
   x.label==='SMS pendente · conferir SPN no VivoCorp'||x.label==='Lembrar de responder o SMS')
-  .map(x=>({id:x.l.id+':'+(x.time||x.flow.smsAt||x.l.sms),label:x.label}));
- for(const n of collectNotices())if(n.active&&!n.sent&&n.scheduled.ready)tasks.push({id:n.o.id+':'+n.id+':'+n.time+(n.id==='mve'&&n.o.postSaleQueuedAt?':'+n.o.postSaleQueuedAt:''),label:n.kind});
+  .map(x=>({id:x.l.id+':'+(x.time||x.flow.smsAt||x.l.sms),label:x.label,client:x.o.client}));
+ for(const n of collectNotices())if(n.active&&!n.sent&&n.scheduled.ready)tasks.push({id:n.o.id+':'+n.id+':'+n.time+(n.id==='mve'&&n.o.postSaleQueuedAt?':'+n.o.postSaleQueuedAt:''),label:n.kind,client:n.o.client});
  const pending=tasks.filter(t=>!shownDeadlines[t.id]);
  const box=$('deadlineAlerts');
- box.hidden=!tasks.length;
- box.textContent=tasks.length?tasks.length+' tarefa(s) no prazo. Confira Envio de SMS, Portabilidades em conclusão e Pós-venda.':'';
+ const visible=tasks.filter(t=>!dismissedDeadlineIds.has(t.id));
+ visibleDeadlineIds=visible.map(t=>t.id);
+ box.hidden=!visible.length;
+ const message=visible.length===1?[visible[0].client,visible[0].label].filter(Boolean).join(' · '):
+  visible.length?visible.length+' tarefas chegaram ao prazo. Confira as filas de SMS, portabilidades e Pós-venda.':'';
+ if($('deadlineMessage').textContent!==message)$('deadlineMessage').textContent=message;
  if(!pending.length)return;
  if(globalThis.Notification?.permission==='granted'){
   try{new Notification('DCKBase · Prazos operacionais',{body:pending.length===1?pending[0].label:pending.length+' novas tarefas chegaram ao prazo.',tag:'dckbase-prazo'})}catch{}
@@ -217,7 +228,7 @@ setInterval(()=>{
   lastAgendaClock=now;
   const changed=dayAt(previous)!==dayAt(now)||data.some(o=>o.lines.some(l=>{
    if(l.stage!=='SPN solicitado'||!l.flow?.spnAt)return false;
-   const due=afterHours(l.flow.spnAt,24);
+   const due=smsDeadline(l.flow);
    return previous<due&&due<=now;
   }));
   if(changed){render();return}

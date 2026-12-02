@@ -7,9 +7,9 @@ function demandTypeOptions(selected,includeUnknown=false){
 }
 const noticeDays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 let noticeViewFilter='open';
-let whatsAppTab;
 const noticeSettingsKey='dckbase-avisos-config';
-let noticeSettings={start:'09:00',end:'18:00',days:['1','2','3','4','5'],holidays:'',lead:0,portText:'',billText:''};
+const defaultSmsHours=24,defaultBillDays=20;
+let noticeSettings={smsHours:defaultSmsHours,billDays:defaultBillDays,start:'09:00',end:'18:00',days:['1','2','3','4','5'],holidays:'',lead:0,portText:'',billText:''};
 try{Object.assign(noticeSettings,JSON.parse(localStorage.getItem(noticeSettingsKey)||'{}'))}catch{}
 const shiftDate=(value,days)=>{
  const d=new Date(value+'T12:00:00Z');
@@ -61,28 +61,88 @@ function collectNotices(){
   const direct=validNoticeDate(o.postSaleOn)?o.postSaleOn:'';
   if(direct||acceptances.length||existing.mve)entries.push({id:'mve',kind:'Primeiro acesso ao Meu Vivo Empresas',active:!!(direct||acceptances.length),
    time:direct||(acceptances.length?plus3(acceptances.at(-1)):today())});
-  if(existing.mve?.at)entries.push({id:'cobranca',kind:'Conferir faturas pendentes',active:true,time:shiftDate(dayAt(existing.mve.at),20)});
+  if(existing.mve?.at)entries.push({id:'cobranca',kind:'Conferir faturas pendentes',active:true,time:existing.mve.billOn||shiftDate(dayAt(existing.mve.at),defaultBillDays)});
   return entries.filter(n=>o.clearedNotices?.[n.id]!==n.time&&!(existing[n.id]?.at&&o.clearedNotices?.[n.id]===existing[n.id].at)).map(n=>({...n,o,sent:existing[n.id],contact:contactWhatsApp(o.representativeWhatsApp),scheduled:scheduleNotice(n.id,n.time)}));
  });
 }
 function showNoticeSettings(){
  const d=$('noticeDialog'),s=noticeSettings;
- d.innerHTML='<form><div class="row between"><h2>Configurar horários</h2><button type="button" id="closeNoticeSettings">Fechar</button></div><p>O painel libera os avisos nos dias e horários abaixo. Você confirma o envio no WhatsApp Web. Horário de Brasília.</p>'+
+ d.innerHTML='<form><div class="row between"><h2>Configurar horários</h2><button type="button" id="closeNoticeSettings">Fechar</button></div><p>O painel libera os avisos nos dias e horários abaixo. Você confirma o envio no WhatsApp. Horário de Brasília.</p>'+
  '<div class="grid">'+field('Início dos envios','start',s.start,'time','required')+field('Fim dos envios','end',s.end,'time','required')+
  field('Feriados e folgas (AAAA-MM-DD)','holidays',s.holidays)+'</div><fieldset class="post-days"><legend>Dias de envio</legend><div class="actions">'+noticeDays.map((x,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(s.days.includes(String(i))?'checked':'')+'>'+x+'</label>').join('')+'</div></fieldset>'+
  '<button class="primary">Salvar horários</button></form>';
  $('closeNoticeSettings').onclick=()=>d.close();
  d.querySelector('form').onsubmit=e=>{
-  e.preventDefault();const f=new FormData(e.currentTarget),next=Object.fromEntries(f);next.days=f.getAll('days');
+  e.preventDefault();const f=new FormData(e.currentTarget),next={...noticeSettings,...Object.fromEntries(f)};next.days=f.getAll('days');
   if(next.start>=next.end||!next.days.length||next.holidays.split(/[\s,;]+/).filter(Boolean).some(v=>!validNoticeDate(v)))return showValidation('Confira os horários, dias úteis e datas de folga.');
   try{localStorage.setItem(noticeSettingsKey,JSON.stringify(next))}catch{return showValidation('Não foi possível salvar as configurações.')}
   noticeSettings=next;d.close();render();
  };
  d.showModal();
 }
+function adjustQueuedDeadlines(smsHours,billDays){
+ const billingOrders=new Set(collectNotices().filter(n=>n.id==='cobranca'&&!n.sent).map(n=>n.o.id));
+ return data.map(order=>{
+  const lines=order.lines.map(line=>{
+   if(line.stage!=='SPN solicitado'||!line.flow?.spnAt)return line;
+   return {...line,flow:{...line.flow,smsDueAt:afterHours(line.flow.spnAt,smsHours)}};
+  });
+  if(!billingOrders.has(order.id))return {...order,lines};
+  const mve=order.notices.mve;
+  return {...order,lines,notices:{...order.notices,mve:{...mve,billOn:shiftDate(dayAt(mve.at),billDays)}}};
+ });
+}
+function showNoticeMessages(){
+ const dialog=$('noticeDialog');
+ dialog.innerHTML='<form><div class="row between"><h2>Mensagens e prazos</h2><button type="button" id="closeNoticeMessages">Fechar</button></div>'+
+ '<p>Use <code>{cliente}</code> para inserir a razão social. As alterações valem para avisos ainda em aberto.</p>'+
+ '<label>Primeiro acesso ao Meu Vivo Empresas<textarea name="portText" rows="6" required>'+escape(noticeSettings.portText||welcomeText)+'</textarea></label>'+
+ '<label>Faturas pendentes<textarea name="billText" rows="6" required>'+escape(noticeSettings.billText||collectionText)+'</textarea></label>'+
+ '<div class="grid">'+field('Horas da solicitação de SPN até liberar a fila de SMS','smsHours',noticeSettings.smsHours,'number','min="0" max="8760" step="1" required')+
+ field('Dias do envio de primeiro acesso até a cobrança','billDays',noticeSettings.billDays,'number','min="0" max="365" step="1" required')+'</div>'+
+ '<label class="manual-filter"><input name="adjustQueue" type="checkbox"> Ajustar pedidos em fila?</label>'+
+ '<p>Por padrão, cada pedido em fila mantém seu prazo. Marque a opção para recalcular os prazos de SMS e cobrança pendentes a partir das datas originais.</p>'+
+ '<div class="actions"><button class="primary">Salvar mensagens e prazos</button><button type="button" id="restoreNoticeMessages">Restaurar textos padrão</button></div></form>';
+ const form=dialog.querySelector('form');
+ $('closeNoticeMessages').onclick=()=>dialog.close();
+ $('restoreNoticeMessages').onclick=()=>{
+  form.elements.portText.value=welcomeText;
+  form.elements.billText.value=collectionText;
+ };
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const next={...noticeSettings};
+  for(const name of ['portText','billText'])next[name]=form.elements[name].value.trim();
+  if(!next.portText||!next.billText)return showValidation('Preencha as duas mensagens.');
+  next.smsHours=form.elements.smsHours.valueAsNumber;
+  next.billDays=form.elements.billDays.valueAsNumber;
+  if(!Number.isInteger(next.smsHours)||next.smsHours<0||next.smsHours>8760||
+     !Number.isInteger(next.billDays)||next.billDays<0||next.billDays>365)return showValidation('Confira os prazos de SMS e cobrança.');
+  const adjusted=form.elements.adjustQueue.checked?adjustQueuedDeadlines(next.smsHours,next.billDays):null;
+  let previous;
+  try{
+   previous=localStorage.getItem(noticeSettingsKey);
+   localStorage.setItem(noticeSettingsKey,JSON.stringify(next));
+  }catch{return showValidation('Não foi possível salvar as mensagens e os prazos.')}
+  if(adjusted&&!commit(adjusted,'')){
+   try{
+    if(previous===null)localStorage.removeItem(noticeSettingsKey);
+    else localStorage.setItem(noticeSettingsKey,previous);
+   }catch{return showValidation('Reabra o painel para conferir quais configurações foram salvas.')}
+   return;
+  }
+  noticeSettings=next;
+  dialog.close();
+  render();
+  showSuccess(adjusted?'Configurações salvas e prazos pendentes ajustados.':'Configurações salvas. Os prazos em fila foram mantidos.');
+ };
+ dialog.showModal();
+}
 function noticeText(n){
- const template=n.id==='cobranca'?collectionText:welcomeText;
- return template.replace('{cliente}',()=>n.o.client||'{cliente}');
+ const standard=n.id==='cobranca'?collectionText:welcomeText;
+ const custom=n.id==='cobranca'?noticeSettings.billText:noticeSettings.portText;
+ const template=n.sent?standard:custom||standard;
+ return template.replaceAll('{cliente}',()=>n.o.client||'{cliente}');
 }
 function manualNoticeStatus(n){
  if(n.sent)return 'Enviado';
@@ -97,25 +157,19 @@ function postOrderLabel(ref){
  const label=displayOrderRef(ref);
  return label==='Pedido a informar'?label:'Pedido '+label;
 }
-function openWhatsAppWeb(contact,message){
- const url=new URL('https://web.whatsapp.com/send');
- url.search=new URLSearchParams({phone:contact,text:message});
- if(!whatsAppTab||whatsAppTab.closed){
-  whatsAppTab=window.open('about:blank','_blank');
-  if(!whatsAppTab)return false;
-  whatsAppTab.opener=null;
- }
- whatsAppTab.location.replace(url.href);
- whatsAppTab.focus();
- return true;
+function openWhatsAppApp(contact,message){
+ const query=new URLSearchParams({phone:contact,text:message});
+ window.location.assign('whatsapp://send?'+query);
 }
-function showManualNotice(displayed,immediate=false){
+const whatsappIcon='<img src="assets/imagens/whatsapp.webp" width="22" height="22" alt="">';
+function showManualNotice(displayed,immediate=false,shortcut=false){
  const dialog=$('manualNoticeDialog');
  const current=()=>findManualNotice(displayed.o.id,displayed.id);
  const n=current();
  if(!n)return render();
  const contact=(n.sent?.recipient||n.contact)?'+'+(n.sent?.recipient||n.contact):'WhatsApp do representante não informado';
  const sent=n.sent;
+ if(shortcut&&(!n.contact||/\{cliente\}/.test(noticeText(n))))return showValidation(manualNoticeStatus(n)+'.');
  dialog.innerHTML='<form><div class="row between"><h2 id="manualNoticeHeading">'+escape(n.kind)+'</h2><button id="closeManualNotice" type="button">Fechar</button></div>'+
  '<p><strong>'+escape(n.o.client||'Razão social a informar')+'</strong> · '+escape(postOrderLabel(n.o.ref))+'</p>'+
  '<p>Destinatário: <strong>'+escape(contact)+'</strong></p>'+
@@ -123,9 +177,9 @@ function showManualNotice(displayed,immediate=false){
  '<label>Mensagem padrão<textarea id="manualNoticeText" rows="6" readonly>'+escape(sent?.message||noticeText(n))+'</textarea></label>'+
  (!sent&&n.id==='cobranca'?'<label class="manual-filter"><input id="manualDebtCheck" type="checkbox"> Conferi que há fatura pendente para este cliente.</label>':'')+
  (!sent&&!n.scheduled.ready?'<label class="manual-filter"><input id="manualSendNow" type="checkbox" '+(immediate?'checked':'')+'> Enviar agora, fora da programação</label>':'')+
- '<p>O WhatsApp Web usa a conta conectada no navegador.</p>'+
+ '<p>O envio usa a conta conectada no aplicativo.</p>'+
  '<div class="actions"><button id="copyManualNotice" type="button">Copiar mensagem</button>'+
- (!sent?'<button id="openManualWhatsApp" type="button" class="primary">Abrir WhatsApp Web</button><button id="markManualNotice" type="button">Marcar como enviado</button>':'')+
+ (!sent?'<button id="openManualWhatsApp" type="button" class="wa-action">'+whatsappIcon+'Abrir WhatsApp</button><button id="markManualNotice" type="button">Marcar como enviado</button>':'')+
  '</div><p id="manualNoticeStatus" role="status"></p></form>';
  const status=message=>{$('manualNoticeStatus').textContent=message};
  $('closeManualNotice').onclick=()=>dialog.close();
@@ -149,27 +203,40 @@ function showManualNotice(displayed,immediate=false){
   try{await navigator.clipboard.writeText($('manualNoticeText').value);status('Mensagem copiada.')}
   catch{$('manualNoticeText').select();status('Texto selecionado. Use Ctrl+C para copiar.')}
  };
- if(!sent){
-  $('openManualWhatsApp').onclick=()=>{
+ function openConversation(fromShortcut=false){
+  const checkDebt=fromShortcut&&n.id==='cobranca';
+  if(!checkDebt&&!canSend())return;
+  const warnings=[];
+  if(checkDebt)warnings.push('Você conferiu que há fatura pendente para este cliente?');
+  if(!current()?.scheduled.ready)warnings.push('O aviso está fora da programação. Deseja abrir o WhatsApp agora?');
+  const open=()=>{
+   if(checkDebt)$('manualDebtCheck').checked=true;
    const live=canSend();
    if(!live)return;
-   if(!live.scheduled.ready&&!confirm('Abrir o WhatsApp agora, fora da programação deste aviso?'))return;
-   if(!openWhatsAppWeb(live.contact,noticeText(live))){
-    status('Permita pop-ups para abrir o WhatsApp Web ou copie a mensagem.');
-    return;
-   }
+   openWhatsAppApp(live.contact,noticeText(live));
    openedEarly=!live.scheduled.ready;
-   status('Confirme o envio no WhatsApp e volte para registrar aqui.');
+   status('Envie pelo aplicativo e volte para registrar o envio.');
   };
+  if(warnings.length)showConfirmation(warnings.join(' '),'Abrir WhatsApp',open);
+  else open();
+ }
+ if(!sent){
+  $('openManualWhatsApp').onclick=()=>openConversation();
   $('markManualNotice').onclick=()=>{
-   const live=canSend(true);
-   if(!live||!confirm('Você já enviou esta mensagem pelo WhatsApp?'))return;
-   const updated={...live.o,notices:{...live.o.notices,[live.id]:{at:new Date().toISOString(),mode:'manual',outsideSchedule:openedEarly||!live.scheduled.ready,recipient:live.contact,message:noticeText(live)}}};
-   if(commit(data.map(o=>o.id===updated.id?updated:o),'Envio manual registrado.'))dialog.close();
+   if(!canSend(true))return;
+   showConfirmation('Você já enviou esta mensagem pelo WhatsApp?','Registrar envio',()=>{
+    const live=canSend(true);
+    if(!live)return;
+    const at=new Date().toISOString();
+    const billSchedule=live.id==='mve'?{billOn:shiftDate(dayAt(at),noticeSettings.billDays)}:{};
+    const updated={...live.o,notices:{...live.o.notices,[live.id]:{at,...billSchedule,mode:'manual',outsideSchedule:openedEarly||!live.scheduled.ready,recipient:live.contact,message:noticeText(live)}}};
+    if(commit(data.map(o=>o.id===updated.id?updated:o),'Envio manual registrado.'))dialog.close();
+   });
   };
  }
  dialog.querySelector('form').onsubmit=e=>e.preventDefault();
  dialog.showModal();
+ if(shortcut&&!sent)openConversation(true);
 }
 function noticeGroup(status){
  if(status==='Enviado')return 'sent';
@@ -214,16 +281,18 @@ function renderNotices(q){
   const tone=n.group==='sent'||n.group==='ready'?'good':n.group==='missing'?'due':'';
   return '<tr><td><strong>'+escape(n.o.client||'Razão social a informar')+'</strong><br><small>'+escape(postOrderLabel(n.o.ref))+'</small></td>'+
    '<td>'+escape(n.kind)+'</td><td>'+badge(n.status,tone)+'<small class="post-date">'+escape(date)+'</small></td>'+
-   '<td><div class="actions">'+button(i,n.sent?'Ver registro':'Revisar mensagem','review')+button(i,'Abrir pedido','edit')+'</div></td></tr>';
+   '<td><div class="actions">'+button(i,n.sent?'Ver registro':'Revisar mensagem','review')+button(i,'Abrir pedido','edit')+(n.sent?'':'<button type="button" class="wa-action wa-icon" data-index="'+i+'" data-action="whatsapp" aria-label="Abrir WhatsApp" title="Abrir WhatsApp">'+whatsappIcon+'</button>')+'</div></td></tr>';
  }).join('')+'</tbody></table>':'<div class="empty">Nenhum aviso nesta exibição. Confira os filtros ou registre um pós-venda.</div>';
  $('results').querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{
   const displayed=entries[Number(b.dataset.index)];
   if(b.dataset.action==='edit'){edit(displayed.o,false,null,[],'','post');return}
-  showManualNotice(displayed);
+  const shortcut=b.dataset.action==="whatsapp";
+  showManualNotice(displayed,shortcut,shortcut);
  });
 }
 $('noticeOrderNumber').oninput=render;
 $('noticeSettings').onclick=showNoticeSettings;
+$('noticeMessages').onclick=showNoticeMessages;
 $('noticeImport').onclick=showDirectPostSale;
 setInterval(()=>{if(tab==='Pós-venda')render()},60000);
 
@@ -238,7 +307,7 @@ function prepareDirectPostSale(rows,date,immediate=false){
   if(candidates.length>1){warn('Mais de um pedido para este CNPJ. Informe o número do pedido.');continue}
   const existing=candidates[0];
   if(existing&&digits(existing.cnpj)!==cnpj){warn('O número do pedido já está associado a outro CNPJ.');continue}
-  if(existing?.notices?.mve){warn('O primeiro acesso já foi enviado e consta no histórico.');continue}
+  if(existing?.notices?.mve){warn('O primeiro acesso já foi enviado. Para cadastrar novamente, exclua esse envio na aba Histórico.');continue}
   const cleared=existing?.postSaleOn&&existing.clearedNotices?.mve===existing.postSaleOn;
   if(existing?.postSaleOn&&!cleared&&!immediate){warn('O primeiro acesso já está na fila. Abra o aviso para revisar a mensagem.');continue}
   if(existing?.representativeWhatsApp&&contactWhatsApp(existing.representativeWhatsApp)!==contact){warn('O telefone diverge do representante no pedido. Atualize o cadastro antes de prosseguir.');continue}
