@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DCKBase | Gerador de auditoria</title><link rel="stylesheet" href="estilos/styles.css"><link rel="stylesheet" href="estilos/hover.css"></head>
+<body>
+<header class="generator-header">
+<div class="brand"><img class="monogram" src="assets/imagens/dk.webp" alt="" width="26" height="17"><div class="brand-text"><strong>DCKBase</strong><small>Consulta e automação</small></div></div>
+<div class="header-title"><span>Sistema de consulta</span><h1>DCKBase</h1></div>
+<label class="theme"><span class="theme-glyph" aria-hidden="true">☼</span><input type="checkbox" id="themeToggle" aria-label="Modo noturno"><span class="track" aria-hidden="true"></span><span class="theme-glyph" aria-hidden="true">☾</span></label></header>
+<main>
+<div class="generator-grid">
+<section class="panel intake"><h2>Dados da contratação</h2>
+<details id="documentIntake" open>
+ <summary>Preencher com documentos</summary>
+ <div class="pdf-inputs">
+  <div class="pdf-file">
+   <img src="assets/imagens/icone-pdf.webp" alt="" width="30" height="30">
+   <div class="pdf-file-info"><label for="contractFile">Contrato</label>
+    <small id="contractName">Nenhum PDF selecionado</small>
+    <small class="pdf-file-status" id="contractStatus" role="status"></small>
+   </div>
+   <label class="pdf-picker">Selecionar<span class="sr-only"> Contrato</span><input id="contractFile" type="file" accept="application/pdf,.pdf"></label>
+  </div>
+  <div class="pdf-file">
+   <img src="assets/imagens/icone-pdf.webp" alt="" width="30" height="30">
+   <div class="pdf-file-info"><label for="bkoFile">Formulário BKO</label>
+    <small id="bkoName">Nenhum PDF selecionado</small>
+    <small class="pdf-file-status" id="bkoStatus" role="status"></small>
+   </div>
+   <label class="pdf-picker">Selecionar<span class="sr-only"> Formulário BKO</span><input id="bkoFile" type="file" accept="application/pdf,.pdf"></label>
+  </div>
+ </div>
+ <p id="documentStatus" role="status"></p>
+</details>
+<details id="manualIntake"><summary>Preencher manualmente</summary>
+<label>Informações da venda<textarea id="rawInput" rows="13" maxlength="30000" spellcheck="false" placeholder="Consultor: …&#10;Razão social: …&#10;CNPJ: …&#10;Representante legal: …&#10;CPF: …&#10;Contato: …&#10;Plano: 2 linhas de 80 GB, R$ 55,00 cada&#10;Fibra: 700 Mbps, R$ 99,99&#10;Endereço: …"></textarea></label>
+</details><div class="actions"><button id="editAll">Revisar campos</button><button id="clear">Limpar</button></div><p class="session-note">Os dados ficam nesta sessão do navegador.</p><details id="sourceDetails" hidden><summary>Ver texto usado na revisão</summary><p id="sourceReview"></p></details></section>
+<section class="panel generator-preview"><div class="row between"><div><h2>Prévia do roteiro</h2><p id="previewStatus"></p></div><button class="primary" id="emit">Emitir PDF</button></div>
+<ul id="warnings" hidden></ul><p id="generatorNotice" role="status"></p><div id="previewContainer"></div></section>
+</div><footer class="project-credit">DCKBase - Consulta e automação - Criação e desenvolvimento por Luiz Fernando M.</footer></main>
+<dialog id="fieldDialog"><form id="fieldForm"><div class="row between"><h2>Editar informações do roteiro</h2><button id="closeFields" type="button">Fechar</button></div><div class="grid" id="fieldList"></div><button class="primary">Aplicar alterações</button></form></dialog>
+<div id="validationToast" popover="manual" hidden>
+  <img class="validation-logo" src="assets/imagens/logo-aviso.webp" alt="" width="56" height="56">
+  <div><strong>Confira os dados</strong><div id="validationMessage" role="alert"></div></div>
+  <button type="button" id="dismissValidation" aria-label="Fechar aviso">×</button>
+</div>
+<script src="scripts/validation.js"></script>
+<script src="scripts/gerador.js"></script>
+<script src="scripts/documentos.js"></script>
+<script src="scripts/importar.js"></script></body></html>
