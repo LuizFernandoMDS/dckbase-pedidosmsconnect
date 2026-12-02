@@ -142,3 +142,31 @@ main,.results-panel,.query,.range>*{min-width:0}
 #validationToast[data-kind=success]{border-color:var(--green-border)}
 @media(max-width:640px){.header-controls{gap:5px}.desktop-alerts{font-size:.68rem;padding:6px 8px}}
 #auditFilterSummary{margin:0;color:var(--muted);font-size:.8rem}
+
+.post-hours {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:10px;
+ padding:10px 12px;
+ margin-bottom:12px;
+ background:var(--soft);
+ border:1px solid var(--border);
+ border-radius:10px;
+}
+.post-hours small,.post-date {
+ display:block;
+ margin-top:4px;
+ color:var(--muted);
+}
+.post-days {
+ margin:12px 0;
+ border:1px solid var(--border);
+ border-radius:10px;
+}
+.post-count {
+ margin-left:4px;
+ font-size:.78rem;
+ color:var(--muted);
+}

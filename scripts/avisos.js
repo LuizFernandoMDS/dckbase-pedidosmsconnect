@@ -5,6 +5,9 @@ function demandTypeOptions(selected,includeUnknown=false){
  const labels=['Novas portabilidades','Portabilidades atrasadas','A classificar'];
  return portfolios.slice(0,includeUnknown?3:2).map((value,i)=>'<option value="'+escape(value)+'"'+(value===selected?' selected':'')+'>'+labels[i]+'</option>').join('');
 }
+const noticeDays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+let noticeViewFilter='open';
+let whatsAppTab;
 const noticeSettingsKey='dckbase-avisos-config';
 let noticeSettings={start:'09:00',end:'18:00',days:['1','2','3','4','5'],holidays:'',lead:0,portText:'',billText:''};
 try{Object.assign(noticeSettings,JSON.parse(localStorage.getItem(noticeSettingsKey)||'{}'))}catch{}
@@ -64,10 +67,10 @@ function collectNotices(){
 }
 function showNoticeSettings(){
  const d=$('noticeDialog'),s=noticeSettings;
- d.innerHTML='<form><div class="row between"><h2>Configurar avisos</h2><button type="button" id="closeNoticeSettings">Fechar</button></div><p>Horário de Brasília. O automático permanece desligado.</p>'+
- '<div class="grid">'+field('Início','start',s.start,'time','required')+field('Fim','end',s.end,'time','required')+
- field('Feriados e folgas (AAAA-MM-DD)','holidays',s.holidays)+'</div><div class="actions">'+['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((x,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(s.days.includes(String(i))?'checked':'')+'>'+x+'</label>').join('')+'</div>'+
- '<button class="primary">Salvar configurações</button></form>';
+ d.innerHTML='<form><div class="row between"><h2>Configurar horários</h2><button type="button" id="closeNoticeSettings">Fechar</button></div><p>O painel libera os avisos nos dias e horários abaixo. Você confirma o envio no WhatsApp Web. Horário de Brasília.</p>'+
+ '<div class="grid">'+field('Início dos envios','start',s.start,'time','required')+field('Fim dos envios','end',s.end,'time','required')+
+ field('Feriados e folgas (AAAA-MM-DD)','holidays',s.holidays)+'</div><fieldset class="post-days"><legend>Dias de envio</legend><div class="actions">'+noticeDays.map((x,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(s.days.includes(String(i))?'checked':'')+'>'+x+'</label>').join('')+'</div></fieldset>'+
+ '<button class="primary">Salvar horários</button></form>';
  $('closeNoticeSettings').onclick=()=>d.close();
  d.querySelector('form').onsubmit=e=>{
   e.preventDefault();const f=new FormData(e.currentTarget),next=Object.fromEntries(f);next.days=f.getAll('days');
@@ -90,6 +93,22 @@ function manualNoticeStatus(n){
 function findManualNotice(orderId,noticeId){
  return collectNotices().find(n=>n.o.id===orderId&&n.id===noticeId);
 }
+function postOrderLabel(ref){
+ const label=displayOrderRef(ref);
+ return label==='Pedido a informar'?label:'Pedido '+label;
+}
+function openWhatsAppWeb(contact,message){
+ const url=new URL('https://web.whatsapp.com/send');
+ url.search=new URLSearchParams({phone:contact,text:message});
+ if(!whatsAppTab||whatsAppTab.closed){
+  whatsAppTab=window.open('about:blank','_blank');
+  if(!whatsAppTab)return false;
+  whatsAppTab.opener=null;
+ }
+ whatsAppTab.location.replace(url.href);
+ whatsAppTab.focus();
+ return true;
+}
 function showManualNotice(displayed,immediate=false){
  const dialog=$('manualNoticeDialog');
  const current=()=>findManualNotice(displayed.o.id,displayed.id);
@@ -98,15 +117,15 @@ function showManualNotice(displayed,immediate=false){
  const contact=(n.sent?.recipient||n.contact)?'+'+(n.sent?.recipient||n.contact):'WhatsApp do representante não informado';
  const sent=n.sent;
  dialog.innerHTML='<form><div class="row between"><h2 id="manualNoticeHeading">'+escape(n.kind)+'</h2><button id="closeManualNotice" type="button">Fechar</button></div>'+
- '<p><strong>'+escape(n.o.client||'Razão social a informar')+'</strong> · Pedido '+escape(displayOrderRef(n.o.ref))+'</p>'+
+ '<p><strong>'+escape(n.o.client||'Razão social a informar')+'</strong> · '+escape(postOrderLabel(n.o.ref))+'</p>'+
  '<p>Destinatário: <strong>'+escape(contact)+'</strong></p>'+
  '<p>'+escape(sent?'Registrado em '+stamp(sent.at):manualNoticeStatus(n)+' · '+br(n.scheduled.day)+' às '+n.scheduled.time)+'</p>'+
- '<label>Mensagem padrão<textarea id="manualNoticeText" rows="9" readonly>'+escape(sent?.message||noticeText(n))+'</textarea></label>'+
+ '<label>Mensagem padrão<textarea id="manualNoticeText" rows="6" readonly>'+escape(sent?.message||noticeText(n))+'</textarea></label>'+
  (!sent&&n.id==='cobranca'?'<label class="manual-filter"><input id="manualDebtCheck" type="checkbox"> Conferi que há fatura pendente para este cliente.</label>':'')+
  (!sent&&!n.scheduled.ready?'<label class="manual-filter"><input id="manualSendNow" type="checkbox" '+(immediate?'checked':'')+'> Enviar agora, fora da programação</label>':'')+
- '<p>Remetente: conta conectada no WhatsApp. Confira se é o seu número corporativo antes de enviar.</p>'+
+ '<p>O WhatsApp Web usa a conta conectada no navegador.</p>'+
  '<div class="actions"><button id="copyManualNotice" type="button">Copiar mensagem</button>'+
- (!sent?'<button id="openManualWhatsApp" type="button" class="primary">Abrir WhatsApp</button><button id="markManualNotice" type="button">Marcar como enviado</button>':'')+
+ (!sent?'<button id="openManualWhatsApp" type="button" class="primary">Abrir WhatsApp Web</button><button id="markManualNotice" type="button">Marcar como enviado</button>':'')+
  '</div><p id="manualNoticeStatus" role="status"></p></form>';
  const status=message=>{$('manualNoticeStatus').textContent=message};
  $('closeManualNotice').onclick=()=>dialog.close();
@@ -135,8 +154,11 @@ function showManualNotice(displayed,immediate=false){
    const live=canSend();
    if(!live)return;
    if(!live.scheduled.ready&&!confirm('Abrir o WhatsApp agora, fora da programação deste aviso?'))return;
+   if(!openWhatsAppWeb(live.contact,noticeText(live))){
+    status('Permita pop-ups para abrir o WhatsApp Web ou copie a mensagem.');
+    return;
+   }
    openedEarly=!live.scheduled.ready;
-   window.open('https://wa.me/'+live.contact+'?text='+encodeURIComponent(noticeText(live)),'_blank','noopener,noreferrer');
    status('Confirme o envio no WhatsApp e volte para registrar aqui.');
   };
   $('markManualNotice').onclick=()=>{
@@ -149,8 +171,35 @@ function showManualNotice(displayed,immediate=false){
  dialog.querySelector('form').onsubmit=e=>e.preventDefault();
  dialog.showModal();
 }
+function noticeGroup(status){
+ if(status==='Enviado')return 'sent';
+ if(status==='Pronto para envio')return 'ready';
+ if(status==='Aguardando horário')return 'scheduled';
+ return 'missing';
+}
 function renderNotices(q){
- const entries=collectNotices().filter(n=>(n.active||n.sent)&&(!selection||portfolio(n.o)===selection)&&matchesQueue(q,[n.o.ref,n.o.client,n.o.cnpj,n.o.representativeWhatsApp,n.kind,manualNoticeStatus(n)],[n.o.cnpj,n.o.representativeWhatsApp,n.o.ref])&&(!$('onlyReadyNotices').checked||manualNoticeStatus(n)==='Pronto para envio'));
+ const s=noticeSettings;
+ $('noticeHours').textContent=s.days.map(day=>noticeDays[day]).join(', ')+' · '+s.start+' às '+s.end+' (Brasília)';
+ const orderQuery=normalize($('noticeOrderNumber').value);
+ const matching=collectNotices()
+  .filter(n=>(n.active||n.sent)&&(!selection||portfolio(n.o)===selection))
+  .filter(n=>matchesQueue(q,[n.o.ref,n.o.client,n.o.cnpj,n.o.representativeWhatsApp,n.kind,manualNoticeStatus(n)],[n.o.cnpj,n.o.representativeWhatsApp,n.o.ref]))
+  .filter(n=>!orderQuery||normalize(n.o.ref).includes(orderQuery))
+  .map(n=>({...n,status:manualNoticeStatus(n),group:noticeGroup(manualNoticeStatus(n))}));
+ const groups=[['open','Em aberto'],['ready','Prontos'],['scheduled','Agendados'],['missing','Dados pendentes'],['sent','Enviados']];
+ const inView=(n,view)=>view==='open'?n.group!=='sent':n.group===view;
+ const views=$('noticeViews');
+ views.innerHTML=groups.map(([id,label])=>'<button type="button" data-view="'+id+'" aria-pressed="'+(noticeViewFilter===id)+'">'+label+' <span class="post-count">'+matching.filter(n=>inView(n,id)).length+'</span></button>').join('');
+ views.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+  noticeViewFilter=button.dataset.view;
+  render();
+  views.querySelector('[aria-pressed="true"]').focus();
+ });
+ const entries=matching.filter(n=>inView(n,noticeViewFilter)).sort((a,b)=>{
+  if(a.sent&&b.sent)return b.sent.at.localeCompare(a.sent.at);
+  const priority=['ready','missing','scheduled'];
+  return priority.indexOf(a.group)-priority.indexOf(b.group)||a.scheduled.day.localeCompare(b.scheduled.day)||a.scheduled.time.localeCompare(b.scheduled.time);
+ });
  setQueueClear(entries.length,'Os avisos exibidos sairão da fila e deixarão de gerar notificações. Os pedidos e o histórico de envios continuarão salvos.',()=>{
   const byOrder=new Map();
   for(const n of entries){
@@ -160,17 +209,20 @@ function renderNotices(q){
   if(commit(data.map(o=>byOrder.has(o.id)?{...o,clearedNotices:{...o.clearedNotices,...byOrder.get(o.id)}}:o),''))showSuccess('Fila de pós-venda limpa.');
  });
  const button=(i,label,act)=>'<button type="button" data-index="'+i+'" data-action="'+act+'">'+label+'</button>';
- $('results').innerHTML=entries.length?'<table><thead><tr><th>Cliente / pedido</th><th>Carteira</th><th>Aviso</th><th>Programação do WhatsApp</th><th>Situação</th><th></th></tr></thead><tbody>'+entries.map((n,i)=>{
-  const status=manualNoticeStatus(n);
-  return '<tr><td><strong>'+escape(n.o.client||'Razão social a informar')+'</strong><br><small>'+escape(displayOrderRef(n.o.ref))+'</small></td><td>'+escape(portfolio(n.o))+'</td><td>'+n.kind+'<br><small>'+escape(n.line?.phone||br(n.o.billDate)||'')+'</small></td><td>'+escape(n.sent?stamp(n.sent.at):br(n.scheduled.day)+' '+n.scheduled.time)+'</td><td>'+badge(status,n.sent?'good':'')+'</td><td><div class="actions">'+button(i,'Abrir pedido','edit')+button(i,n.sent?'Ver registro':'Revisar mensagem','review')+'</div></td></tr>';
- }).join('')+'</tbody></table>':'<div class="empty">Confirme o aceite no VivoCorp ou adicione clientes diretamente ao Pós-venda.</div>';
+ $('results').innerHTML=entries.length?'<table><thead><tr><th>Cliente / pedido</th><th>Aviso</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+entries.map((n,i)=>{
+  const date=n.sent?stamp(n.sent.at):br(n.scheduled.day)+' às '+n.scheduled.time;
+  const tone=n.group==='sent'||n.group==='ready'?'good':n.group==='missing'?'due':'';
+  return '<tr><td><strong>'+escape(n.o.client||'Razão social a informar')+'</strong><br><small>'+escape(postOrderLabel(n.o.ref))+'</small></td>'+
+   '<td>'+escape(n.kind)+'</td><td>'+badge(n.status,tone)+'<small class="post-date">'+escape(date)+'</small></td>'+
+   '<td><div class="actions">'+button(i,n.sent?'Ver registro':'Revisar mensagem','review')+button(i,'Abrir pedido','edit')+'</div></td></tr>';
+ }).join('')+'</tbody></table>':'<div class="empty">Nenhum aviso nesta exibição. Confira os filtros ou registre um pós-venda.</div>';
  $('results').querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{
   const displayed=entries[Number(b.dataset.index)];
   if(b.dataset.action==='edit'){edit(displayed.o,false,null,[],'','post');return}
   showManualNotice(displayed);
  });
 }
-$('onlyReadyNotices').onchange=render;
+$('noticeOrderNumber').oninput=render;
 $('noticeSettings').onclick=showNoticeSettings;
 $('noticeImport').onclick=showDirectPostSale;
 setInterval(()=>{if(tab==='Pós-venda')render()},60000);
@@ -202,7 +254,7 @@ function prepareDirectPostSale(rows,date,immediate=false){
 }
 function showDirectPostSale(){
  const dlg=$('noticeDialog');
- dlg.innerHTML='<div class="row between"><h2>Adicionar ao Pós-venda</h2><button id="closeDirectPost">Fechar</button></div>'+
+ dlg.innerHTML='<div class="row between"><h2>Registrar pós-venda</h2><button id="closeDirectPost">Fechar</button></div>'+
  '<div class="actions post-mode"><button type="button" id="postSingleTab" aria-pressed="true">Um cliente</button><button type="button" id="postBatchTab" aria-pressed="false">Importar em lote</button></div>'+
  '<form id="directPostForm"><div class="grid">'+field('Razão social','client','')+field('CNPJ','cnpj','','text','inputmode="numeric"')+
  field('WhatsApp do representante','contact','','tel')+field('Número do pedido (opcional)','ref','')+
@@ -232,7 +284,7 @@ function showDirectPostSale(){
   show(result);
   if(!result.added)return;
   if(commit(result.next,result.added+' cliente(s) adicionado(s) ao Pós-venda.')){
-   $('onlyReadyNotices').checked=false;$('search').value='';selection='';render();
+   noticeViewFilter='open';$('noticeOrderNumber').value='';$('search').value='';selection='';render();
    rows=[];confirmBatch.disabled=true;
    if(result.warnings.length){$('directPostStatus').textContent=result.added+' cliente(s) adicionado(s). Confira as ocorrências abaixo.';return}
    dlg.close();

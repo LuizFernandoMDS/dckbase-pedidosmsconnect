@@ -74,10 +74,12 @@ function render(){
  $('workViews').innerHTML=flowViews.map(v=>'<button type="button" aria-pressed="'+(v===workView)+'">'+v+'</button>').join('');
  $('workViews').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(workView===b.textContent)return;workView=b.textContent;selection='';$('search').value='';$('agendaFrom').value='';$('agendaTo').value='';render()});
  $('noticeActions').hidden=!noticeView;
+ $('noticeViews').hidden=!noticeView;
+ $('noticeOrderFilter').hidden=!noticeView;
  $('orderActions').hidden=!central;
  $('auditActions').hidden=!auditView;$('auditDates').hidden=!auditView;
  $('actionHeading').textContent=noticeView?'Fila de WhatsApp':auditView?'Receber roteiro de auditoria':'Entrada de pedidos';
- $('actionDescription').textContent=noticeView?'Primeiro acesso ao Meu Vivo Empresas e acompanhamento de faturas.':auditView?'Importe o documento emitido pelo consultor.':'Importe uma planilha ou cole os dados do pedido.';
+ $('actionDescription').textContent=noticeView?'Prepare as mensagens e registre os envios pelo WhatsApp Web.':auditView?'Importe o documento emitido pelo consultor.':'Importe uma planilha ou cole os dados do pedido.';
  $('searchHeading').textContent=noticeView?'Buscar avisos':auditView?'Buscar auditorias':'Buscar pedidos';
  $('dates').hidden=true;$('newDemand').hidden=true;
  $('dailyReport').hidden=!(auditView||central);
@@ -151,7 +153,9 @@ $('resetSearchFilters').onclick=()=>{
  if(tab==='Auditorias'){
   for(const id of ['auditFrom','auditTo','auditSignatureFilter'])$(id).value='';
   $('auditDateField').value='received';
- }else if(tab==='Pós-venda')$('onlyReadyNotices').checked=false;
+ }else if(tab==='Pós-venda'){
+  noticeViewFilter='open';$('noticeOrderNumber').value='';
+ }
  else{
   $('agendaFrom').value='';$('agendaTo').value='';
   $('agendaDateMode').value='target';$('agendaOpen').checked=false;
