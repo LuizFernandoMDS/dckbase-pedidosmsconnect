@@ -33,19 +33,21 @@ function filterAuditInbox(records,{q,from,to,dateKey,status,signature}){
   (!status||status===r.status)&&
   (!signature||signature===(r.signature??auditSignatureStates[0]))&&
   (!(from||to)||(dateKey==='call'?auditCallDates(r):[r.receivedDate]).some(inRange))&&
-  matchesQueue(q,[r.cliente,r.consultor,r.cnpj,r.status,r.signature??auditSignatureStates[0],r.filename],[r.cnpj])
+  matchesQueue(q,[r.cliente,r.consultor,r.cnpj,r.status,r.signature??auditSignatureStates[0],r.filename,r.divergenceType],[r.cnpj])
  ).sort((a,b)=>(dateKey==='call'?(b.callDate||'').localeCompare(a.callDate||''):0)||b.receivedAt.localeCompare(a.receivedAt));
 }
+const auditDivergences=['Produtos (planos vendidos)','Endereço da instalação','Outra divergência'];
 function renderAuditInbox(q){
- const from=$('auditFrom').value,to=$('auditTo').value,dateKey=$('auditDateField').value;
  $('auditCount').textContent=auditPDFs.filter(r=>['Pendente','Recontato'].includes(r.status)).length;
+ renderWorkspaceSummary([
+  ['ready','check','Aprovadas',auditPDFs.filter(r=>r.status==='Aprovada').length],
+  ['waiting','clock','Pendentes e recontatos',auditPDFs.filter(r=>['Pendente','Recontato'].includes(r.status)).length],
+  ['issue','alert','Com divergência',auditPDFs.filter(r=>r.status==='Com divergência').length]
+ ]);
+ bindWorkspaceDetails([],r=>r.id,()=>'', 'Receba um PDF para acompanhar a auditoria.');
  const summary=$('auditFilterSummary');summary.textContent='';
  if(auditLoadError){$('results').textContent=auditLoadError;return}
- if(from&&to&&from>to){
-  summary.textContent='A data inicial deve ser anterior ou igual à final.';
-  $('results').textContent='Ajuste o período para buscar auditorias.';return;
- }
- const rows=filterAuditInbox(auditPDFs,{q,from,to,dateKey,status:selection,signature:$('auditSignatureFilter').value});
+ const rows=filterAuditInbox(auditPDFs,{q});
  summary.textContent=rows.length+' de '+auditPDFs.length+' auditoria(s).';
  setQueueClear(rows.length,'Os PDFs e os registros de auditoria exibidos serão excluídos deste navegador.',async()=>{
   const ids=new Set(rows.map(r=>r.id));
@@ -59,8 +61,11 @@ function renderAuditInbox(q){
   showSuccess('Fila de auditorias limpa.');
  });
  $('results').innerHTML=rows.length?'<table><thead><tr><th>Cliente / CNPJ</th><th>Consultor</th><th>Recebido</th><th>Data da ligação</th><th>Situação</th><th>Arquivos</th><th></th></tr></thead><tbody>'+
- rows.map(r=>'<tr><td><strong>'+escape(r.cliente)+'</strong><br><small>'+cnpjDisplay(r.cnpj)+'</small></td><td>'+escape(r.consultor)+'</td><td>'+br(r.receivedDate)+'</td><td>'+(br(r.callDate)||'—')+'</td><td>'+badge(r.status,r.status==='Aprovada'?'good':r.status==='Com divergência'?'due':'')+'<br><small>Assinatura · '+escape(r.signature??auditSignatureStates[0])+'</small></td><td><button type="button" data-view-audit="'+escape(r.id)+'">Abrir PDF</button></td><td><button type="button" data-edit-audit="'+escape(r.id)+'">Registrar ligação</button></td></tr>').join('')+
+ rows.map(r=>'<tr><td>'+workspaceRecord(r.cliente||'Razão social a informar')+ '<br><small>'+cnpjDisplay(r.cnpj)+'</small></td><td>'+escape(r.consultor)+'</td><td>'+br(r.receivedDate)+'</td><td>'+(br(r.callDate)||'—')+'</td><td>'+badge(r.status,r.status==='Aprovada'?'good':r.status==='Com divergência'?'due':'')+'<br><small>Assinatura · '+escape(r.signature??auditSignatureStates[0])+'</small></td><td><button type="button" data-view-audit="'+escape(r.id)+'">Abrir PDF</button></td><td><button type="button" data-edit-audit="'+escape(r.id)+'">Registrar ligação</button></td></tr>').join('')+
  '</tbody></table>':'<div class="empty"><div><strong>'+(auditPDFs.length?'Nenhum resultado':'Nenhum roteiro recebido')+'</strong><small>'+(auditPDFs.length?'Confira o período, situação e termos da busca.':'Receba o PDF emitido pelo gerador para iniciar a auditoria.')+'</small></div></div>';
+ bindWorkspaceDetails(rows,r=>r.id,r=>workspaceDetailTitle(r.cliente||'Auditoria')+
+  workspacePeople([['CNPJ',cnpjDisplay(r.cnpj)],['Consultor',r.consultor],['Situação',r.status],...(r.divergenceType?[['Divergência',r.divergenceType]]:[]),['Assinatura',r.signature??auditSignatureStates[0]],['Recebido em',br(r.receivedDate)],['Última ligação',br(r.callDate)]])+
+  '<h3>Histórico da auditoria</h3>'+operationTimeline(r.events), 'Selecione uma auditoria para consultar as ligações.');
  $('results').querySelectorAll('[data-view-audit]').forEach(b=>b.onclick=()=>viewAuditPDF(auditPDFs.find(r=>r.id===b.dataset.viewAudit)));
  $('results').querySelectorAll('[data-edit-audit]').forEach(b=>b.onclick=()=>editAuditPDF(auditPDFs.find(r=>r.id===b.dataset.editAudit),false));
 }
@@ -115,7 +120,7 @@ function editAuditPDF(record,intake){
  '<div class="actions"><button id="viewAuditIntake" type="button">Abrir roteiro</button><button id="downloadAuditIntake" type="button">Baixar PDF</button></div><div class="grid">'+
  field('Razão social','cliente',record.cliente,'text','required maxlength="300"')+field('CNPJ','cnpj',cnpjDisplay(record.cnpj),'text','required inputmode="numeric"')+
  field('Consultor / origem da demanda','consultor',record.consultor,'text','maxlength="300"')+
- '<label>Situação<select name="status">'+options(auditPdfStates,record.status)+'</select></label>'+
+ '<label>Situação<select name="status" id="auditStatusInput">'+options(auditPdfStates,record.status)+'</select></label>'+
  '<label>Assinatura<select name="signature">'+options(auditSignatureStates,record.signature??auditSignatureStates[0])+'</select></label>'+
  field('Data da ligação','callDate',record.callDate,'date','max="'+today()+'"')+
  '<fieldset class="wide"><legend>Forma de pagamento confirmada</legend>'+
@@ -126,6 +131,7 @@ function editAuditPDF(record,intake){
  field('Conta com dígito','account',record.account??'','text','maxlength="32"')+
  '<label class="wide">Observação sobre o débito automático<textarea name="paymentNote" maxlength="1000">'+escape(record.paymentNote??'')+'</textarea></label></div>'+
  '<button id="auditCopyPayment" type="button">Copiar repasse ao solicitante</button><p id="auditPaymentStatus" role="status"></p></div></fieldset>'+
+ '<label class="wide" id="auditDivergenceField"'+(record.status==='Com divergência'?'':' hidden')+'>Tipo de divergência<select name="divergenceType"><option value="">Selecione</option>'+options(auditDivergences,record.divergenceType)+'</select></label>'+
  '<label class="wide">Observações<textarea name="notes" maxlength="12000">'+escape(record.notes)+'</textarea></label></div>'+
  (record.events.length?'<details><summary>Histórico de registros</summary><ol class="timeline">'+record.events.slice().reverse().map(e=>'<li><small>'+auditTimestamp(e.at)+' · '+escape(e.status)+'</small><div>'+escape(e.text)+'</div></li>').join('')+'</ol></details>':'')+
  '<div class="actions"><button id="saveAuditIntake" class="primary">'+(intake?'Salvar na fila':'Salvar auditoria')+'</button></div><p id="auditIntakeError" role="alert"></p></form>';
@@ -133,6 +139,9 @@ function editAuditPDF(record,intake){
  $('viewAuditIntake').onclick=()=>viewAuditPDF(record);
  $('downloadAuditIntake').onclick=()=>downloadAuditPDF(record);
  const debit=$('auditDebitFields');
+ $('auditStatusInput').onchange=()=>{
+  $('auditDivergenceField').hidden=$('auditStatusInput').value!=='Com divergência';
+ };
  $('auditPayment').onchange=()=>{debit.hidden=$('auditPayment').value!=='Débito automático'};
  const readPayment=form=>{
   const payment=String(form.get('payment')??paymentChoices[0]);
@@ -164,19 +173,21 @@ function editAuditPDF(record,intake){
   e.preventDefault();
   const f=new FormData(e.currentTarget), next={...record,events:[...record.events]};
   for(const k of ['cliente','cnpj','consultor','status','signature','callDate','notes'])next[k]=String(f.get(k)??'').trim();
+  next.divergenceType=next.status==='Com divergência'?String(f.get('divergenceType')||''):'';
   Object.assign(next,readPayment(f));
   next.cnpj=digits(next.cnpj);
   const fail=msg=>{$('auditIntakeError').textContent=msg;showValidation(msg)};
   if(!next.cliente)return fail('Preencha a razão social.');
   if(!validCNPJ(next.cnpj))return fail('Confira o CNPJ.');
   if(next.status!=='Pendente'&&!next.callDate){fail('Informe a data da ligação ou da tentativa de contato.');return}
+  if(next.status==='Com divergência'&&!auditDivergences.includes(next.divergenceType))return fail('Selecione o tipo de divergência.');
   if(next.status==='Com divergência'&&!next.notes){fail('Descreva a divergência nas observações.');return}
   const save=$('saveAuditIntake');save.disabled=true;
   const changes=['cliente','cnpj','consultor'].some(k=>next[k]!==record[k]);
   const paymentChanged=['payment',...bankFields].some(key=>(next[key]??'')!==(record[key]??(key==='payment'?paymentChoices[0] : '')));
-  if(intake||changes||paymentChanged||['status','signature','callDate','notes'].some(k=>next[k]!==record[k])){
+  if(intake||changes||paymentChanged||['status','signature','callDate','notes','divergenceType'].some(k=>next[k]!== (record[k]??''))){
    const detail=intake?(next.consultor?'Roteiro recebido de '+next.consultor+'.':'Roteiro recebido.'):changes?'Dados de identificação revisados.':'Resultado registrado.';
-   next.events.push({at:new Date().toISOString(),status:next.status,callDate:next.callDate,text:[detail,next.signature!==(record.signature??auditSignatureStates[0])?'Assinatura: '+next.signature+'.':'',next.callDate?'Ligação em '+br(next.callDate)+'.':'',paymentChanged?'Forma de pagamento: '+next.payment+'.':'',next.notes].filter(Boolean).join('\n')});
+   next.events.push({at:new Date().toISOString(),status:next.status,callDate:next.callDate,text:[detail,next.divergenceType?'Divergência: '+next.divergenceType+'.':'',next.signature!==(record.signature??auditSignatureStates[0])?'Assinatura: '+next.signature+'.':'',next.callDate?'Ligação em '+br(next.callDate)+'.':'',paymentChanged?'Forma de pagamento: '+next.payment+'.':'',next.notes].filter(Boolean).join('\n')});
   }
   try{
    await auditStore('readwrite',store=>intake?store.add(next):store.put(next));

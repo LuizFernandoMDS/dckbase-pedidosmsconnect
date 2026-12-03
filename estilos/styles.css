@@ -210,14 +210,22 @@ main,.results-panel,.query,.range>*{min-width:0}
 #confirmationToast p,#deadlineAlerts p {margin:4px 0 0;color:var(--muted)}
 #confirmationToast .actions {margin-top:12px}
 #deadlineAlerts {
- inset:auto clamp(14px,3vw,40px) 20px auto;
- width:min(375px,calc(100% - 28px));
+ inset:auto clamp(14px,3vw,40px) clamp(32px,9vh,72px) auto;
+ width:min(460px,calc(100% - 28px));
  justify-content:space-between;
- padding:12px 14px;
- font-size:.85rem;
- border-inline-start:3px solid var(--primary);
+ padding:16px 18px;
+ background:var(--surface);
+ font-size:1rem;
+ line-height:1.5;
+ border-inline-start:4px solid var(--primary);
 }
-#dismissDeadlines {font-size:1rem;padding:2px 9px}
+#deadlineAlerts strong {font-size:1.0625rem;font-weight:700}
+#deadlineAlerts p {margin-top:6px;color:var(--ink)}
+#dismissDeadlines {min-width:36px;min-height:36px;font-size:1.15rem;padding:0;flex-shrink:0}
+
+@media (max-width:600px) {
+ #deadlineAlerts {right:14px;bottom:calc(40px + env(safe-area-inset-bottom));padding:14px}
+}
 
 .top.history-top {grid-template-columns:minmax(0,1fr)}
 .history-delete {display:inline-grid;place-items:center;min-width:40px;min-height:40px;padding:7px}

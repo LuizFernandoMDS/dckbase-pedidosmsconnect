@@ -32,7 +32,7 @@ function transitionFlow(line,before,now){
  if(line.stage!==before?.stage){
   if(line.stage==='SPN solicitado'){
    flow.attempts=[...(flow.attempts||[]),now];flow.spnAt=now;flow.smsDueAt=afterHours(now,noticeSettings.smsHours);
-   delete flow.smsAt;delete flow.remindedAt;delete flow.acceptedAt;
+   delete flow.smsAt;delete flow.remindedAt;delete flow.acceptedAt;delete flow.releasedAt;delete flow.releasedEarly;
   }
   if(line.stage==='SPN liberado'){delete flow.smsAt;delete flow.remindedAt}
   if(line.stage==='SMS enviado'){flow.smsAt=line.sms;delete flow.remindedAt;delete flow.acceptedAt}
@@ -188,6 +188,11 @@ function checkDeadlines(){
  const tasks=data.flatMap(o=>o.lines.map(l=>agendaItem(o,l,now))).filter(x=>
   x.label==='SMS pendente · conferir SPN no VivoCorp'||x.label==='Lembrar de responder o SMS')
   .map(x=>({id:x.l.id+':'+(x.time||x.flow.smsAt||x.l.sms),label:x.label,client:x.o.client}));
+ const day=dayAt(now);
+ for(const o of data)for(const l of o.lines){
+  if(l.stage==='SMS enviado'&&validNoticeDate(l.sms)&&!l.flow?.acceptedAt&&!l.flow?.remindedAt&&shiftDate(l.sms,1)<=day&&plus3(l.sms)>day)
+   tasks.push({id:l.id+':reenvio:'+l.sms,label:'SMS sem aceite · conferir reenvio',client:o.client});
+ }
  for(const n of collectNotices())if(n.active&&!n.sent&&n.scheduled.ready)tasks.push({id:n.o.id+':'+n.id+':'+n.time+(n.id==='mve'&&n.o.postSaleQueuedAt?':'+n.o.postSaleQueuedAt:''),label:n.kind,client:n.o.client});
  const pending=tasks.filter(t=>!shownDeadlines[t.id]);
  const box=$('deadlineAlerts');

@@ -67,10 +67,10 @@ function collectNotices(){
 }
 function showNoticeSettings(){
  const d=$('noticeDialog'),s=noticeSettings;
- d.innerHTML='<form><div class="row between"><h2>Configurar horários</h2><button type="button" id="closeNoticeSettings">Fechar</button></div><p>O painel libera os avisos nos dias e horários abaixo. Você confirma o envio no WhatsApp. Horário de Brasília.</p>'+
+ d.innerHTML='<form class="post-settings-form"><div class="row between post-dialog-heading"><h2>Configurar horários</h2><button type="button" id="closeNoticeSettings">Fechar</button></div><p>Horário de Brasília. Confirme cada envio no WhatsApp.</p>'+
  '<div class="grid">'+field('Início dos envios','start',s.start,'time','required')+field('Fim dos envios','end',s.end,'time','required')+
- field('Feriados e folgas (AAAA-MM-DD)','holidays',s.holidays)+'</div><fieldset class="post-days"><legend>Dias de envio</legend><div class="actions">'+noticeDays.map((x,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(s.days.includes(String(i))?'checked':'')+'>'+x+'</label>').join('')+'</div></fieldset>'+
- '<button class="primary">Salvar horários</button></form>';
+ '</div><fieldset class="post-days"><legend>Dias de envio</legend><div class="actions">'+noticeDays.map((x,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(s.days.includes(String(i))?'checked':'')+'>'+x+'</label>').join('')+'</div></fieldset>'+
+ field('Feriados e folgas (AAAA-MM-DD)','holidays',s.holidays)+'<div class="actions post-dialog-footer"><button class="primary">Salvar horários</button></div></form>';
  $('closeNoticeSettings').onclick=()=>d.close();
  d.querySelector('form').onsubmit=e=>{
   e.preventDefault();const f=new FormData(e.currentTarget),next={...noticeSettings,...Object.fromEntries(f)};next.days=f.getAll('days');
@@ -94,15 +94,15 @@ function adjustQueuedDeadlines(smsHours,billDays){
 }
 function showNoticeMessages(){
  const dialog=$('noticeDialog');
- dialog.innerHTML='<form><div class="row between"><h2>Mensagens e prazos</h2><button type="button" id="closeNoticeMessages">Fechar</button></div>'+
+ dialog.innerHTML='<form class="post-message-form"><div class="row between post-dialog-heading"><h2>Mensagens e prazos</h2><button type="button" id="closeNoticeMessages">Fechar</button></div>'+
  '<p>Use <code>{cliente}</code> para inserir a razão social. As alterações valem para avisos ainda em aberto.</p>'+
- '<label>Primeiro acesso ao Meu Vivo Empresas<textarea name="portText" rows="6" required>'+escape(noticeSettings.portText||welcomeText)+'</textarea></label>'+
- '<label>Faturas pendentes<textarea name="billText" rows="6" required>'+escape(noticeSettings.billText||collectionText)+'</textarea></label>'+
- '<div class="grid">'+field('Horas da solicitação de SPN até liberar a fila de SMS','smsHours',noticeSettings.smsHours,'number','min="0" max="8760" step="1" required')+
- field('Dias do envio de primeiro acesso até a cobrança','billDays',noticeSettings.billDays,'number','min="0" max="365" step="1" required')+'</div>'+
+ '<div class="grid post-message-grid"><label>Primeiro acesso ao Meu Vivo Empresas<textarea name="portText" rows="5" required>'+escape(noticeSettings.portText||welcomeText)+'</textarea></label>'+
+ '<label>Faturas pendentes<textarea name="billText" rows="5" required>'+escape(noticeSettings.billText||collectionText)+'</textarea></label></div>'+
+ '<div class="grid">'+field('Espera do SPN (horas)','smsHours',noticeSettings.smsHours,'number','min="0" max="8760" step="1" required')+
+ field('Cobrança após primeiro acesso (dias)','billDays',noticeSettings.billDays,'number','min="0" max="365" step="1" required')+'</div>'+
  '<label class="manual-filter"><input name="adjustQueue" type="checkbox"> Ajustar pedidos em fila?</label>'+
- '<p>Por padrão, cada pedido em fila mantém seu prazo. Marque a opção para recalcular os prazos de SMS e cobrança pendentes a partir das datas originais.</p>'+
- '<div class="actions"><button class="primary">Salvar mensagens e prazos</button><button type="button" id="restoreNoticeMessages">Restaurar textos padrão</button></div></form>';
+ '<p>Marque para recalcular os prazos pendentes a partir das datas originais.</p>'+
+ '<div class="actions post-dialog-footer"><button class="primary">Salvar mensagens e prazos</button><button type="button" id="restoreNoticeMessages">Restaurar textos padrão</button></div></form>';
  const form=dialog.querySelector('form');
  $('closeNoticeMessages').onclick=()=>dialog.close();
  $('restoreNoticeMessages').onclick=()=>{
@@ -253,6 +253,11 @@ function renderNotices(q){
   .filter(n=>matchesQueue(q,[n.o.ref,n.o.client,n.o.cnpj,n.o.representativeWhatsApp,n.kind,manualNoticeStatus(n)],[n.o.cnpj,n.o.representativeWhatsApp,n.o.ref]))
   .filter(n=>!orderQuery||normalize(n.o.ref).includes(orderQuery))
   .map(n=>({...n,status:manualNoticeStatus(n),group:noticeGroup(manualNoticeStatus(n))}));
+ renderWorkspaceSummary([
+  ['ready','send','Prontos para envio',matching.filter(n=>n.group==='ready').length],
+  ['waiting','clock','Agendados',matching.filter(n=>n.group==='scheduled').length],
+  ['issue','alert','Dados pendentes',matching.filter(n=>n.group==='missing').length]
+ ]);
  const groups=[['open','Em aberto'],['ready','Prontos'],['scheduled','Agendados'],['missing','Dados pendentes'],['sent','Enviados']];
  const inView=(n,view)=>view==='open'?n.group!=='sent':n.group===view;
  const views=$('noticeViews');
@@ -279,10 +284,15 @@ function renderNotices(q){
  $('results').innerHTML=entries.length?'<table><thead><tr><th>Cliente / pedido</th><th>Aviso</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+entries.map((n,i)=>{
   const date=n.sent?stamp(n.sent.at):br(n.scheduled.day)+' às '+n.scheduled.time;
   const tone=n.group==='sent'||n.group==='ready'?'good':n.group==='missing'?'due':'';
-  return '<tr><td><strong>'+escape(n.o.client||'Razão social a informar')+'</strong><br><small>'+escape(postOrderLabel(n.o.ref))+'</small></td>'+
+  return '<tr><td>'+workspaceRecord(n.o.client||'Razão social a informar')+'<br><small>'+escape(postOrderLabel(n.o.ref))+'</small></td>'+
    '<td>'+escape(n.kind)+'</td><td>'+badge(n.status,tone)+'<small class="post-date">'+escape(date)+'</small></td>'+
    '<td><div class="actions">'+button(i,n.sent?'Ver registro':'Revisar mensagem','review')+button(i,'Abrir pedido','edit')+(n.sent?'':'<button type="button" class="wa-action wa-icon" data-index="'+i+'" data-action="whatsapp" aria-label="Abrir WhatsApp" title="Abrir WhatsApp">'+whatsappIcon+'</button>')+'</div></td></tr>';
  }).join('')+'</tbody></table>':'<div class="empty">Nenhum aviso nesta exibição. Confira os filtros ou registre um pós-venda.</div>';
+ bindWorkspaceDetails(entries,n=>n.o.id+':'+n.id,n=>workspaceDetailTitle(n.o.client||'Aviso')+
+  workspacePeople([['Pedido',postOrderLabel(n.o.ref)],['Representante',n.sent?.recipient||n.contact],['Situação',n.status],['Horário comercial',$('noticeHours').textContent]])+
+  '<h3>'+escape(n.kind)+'</h3><div class="operation-next">'+operationIcon(n.sent?'check':'calendar')+
+  '<div><strong>'+ (n.sent?'Enviado em':'Programado para')+'</strong><br>'+
+  escape(n.sent?stamp(n.sent.at):br(n.scheduled.day)+' às '+n.scheduled.time)+'</div></div>', 'Selecione um aviso para ver a programação.');
  $('results').querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{
   const displayed=entries[Number(b.dataset.index)];
   if(b.dataset.action==='edit'){edit(displayed.o,false,null,[],'','post');return}
@@ -323,16 +333,16 @@ function prepareDirectPostSale(rows,date,immediate=false){
 }
 function showDirectPostSale(){
  const dlg=$('noticeDialog');
- dlg.innerHTML='<div class="row between"><h2>Registrar pós-venda</h2><button id="closeDirectPost">Fechar</button></div>'+
+ dlg.innerHTML='<div class="row between post-dialog-heading"><h2>Registrar pós-venda</h2><button id="closeDirectPost">Fechar</button></div>'+
  '<div class="actions post-mode"><button type="button" id="postSingleTab" aria-pressed="true">Um cliente</button><button type="button" id="postBatchTab" aria-pressed="false">Importar em lote</button></div>'+
  '<form id="directPostForm"><div class="grid">'+field('Razão social','client','')+field('CNPJ','cnpj','','text','inputmode="numeric"')+
  field('WhatsApp do representante','contact','','tel')+field('Número do pedido (opcional)','ref','')+
  field('Data para primeiro contato','date',today(),'date','required')+'</div>'+
- '<div class="actions"><button class="primary" type="submit">Adicionar à fila</button><button type="submit" value="immediate">Preparar envio agora</button></div></form>'+
+ '<div class="actions post-dialog-footer"><button class="primary" type="submit">Adicionar à fila</button><button type="submit" value="immediate">Preparar envio agora</button></div></form>'+
  '<section id="directPostBatch" hidden><p>Use uma planilha com Razão social, CNPJ, WhatsApp do representante e, se disponível, Número do pedido.</p>'+
  '<div class="grid">'+field('Data do primeiro contato do lote','batchDate',today(),'date','id="directPostBatchDate"')+'<label>Arquivo Excel, CSV ou TSV<input type="file" id="directPostFile" accept=".xlsx,.csv,.tsv"></label>'+
  '<label>Aba do Excel<select id="directPostSheet" disabled></select></label></div>'+
- '<div class="actions"><button id="directPostTemplate">Baixar modelo CSV</button><button id="directPostConfirm" class="primary" disabled>Adicionar lote</button></div></section>'+
+ '<div class="actions post-dialog-footer"><button id="directPostTemplate">Baixar modelo CSV</button><button id="directPostConfirm" class="primary" disabled>Adicionar lote</button></div></section>'+
  '<p id="directPostStatus" role="status"></p><div id="directPostWarnings"></div>';
  const form=$('directPostForm'),confirmBatch=$('directPostConfirm'),sheet=$('directPostSheet');
  let rows=[],sheets=[],sequence=0;

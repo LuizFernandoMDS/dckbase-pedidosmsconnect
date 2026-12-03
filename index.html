@@ -1,31 +1,48 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DCKBase | Operações</title>
-<link rel="stylesheet" href="estilos/styles.css"><link rel="stylesheet" href="estilos/hover.css"><link rel="stylesheet" href="estilos/responsivo.css"></head><body>
+<link rel="stylesheet" href="estilos/styles.css"><link rel="stylesheet" href="estilos/hover.css"><link rel="stylesheet" href="estilos/responsivo.css"><link rel="stylesheet" href="estilos/operacoes.css"></head><body>
 <aside class="sidebar">
   <div class="brand"><img class="monogram" src="assets/imagens/dk.webp" alt="" width="26" height="17"><div class="brand-text"><strong>DCKBase</strong><small>Consulta e automação</small></div></div>
   <nav aria-label="Filas de trabalho" id="tabs"></nav>
   <details class="storage storage-menu"><summary>Dados e backup</summary><div><p>Registros salvos neste navegador.</p><button id="backup">Baixar backup</button><button id="restore">Restaurar backup</button><input type="file" id="backupfile" accept=".json" hidden></div></details>
 </aside>
 <main>
-  <header class="hero"><div><div class="eyebrow">Operações e atendimento</div><h1>DCKBase</h1></div>
-    <div class="header-controls"><button id="desktopAlerts" type="button" class="desktop-alerts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="desktopAlertsLabel">Ativar notificações</span></button><label class="theme"><span class="theme-glyph" aria-hidden="true">☼</span><input type="checkbox" id="themeToggle" aria-label="Modo noturno"><span class="track" aria-hidden="true"></span><span class="theme-glyph" aria-hidden="true">☾</span></label>
+  <header class="hero"><div><div class="eyebrow">Operações e atendimento</div><h1 id="mainHeading">DCKBase</h1></div>
+    <div id="operationEntry" class="actions" hidden>
+ <button id="whatsapp" type="button">＋ Cadastrar avulso</button><button id="import" type="button" class="primary">⇧ Importar planilha</button>
+ </div><div class="actions" id="workspaceActions" hidden></div><div class="header-controls" id="panelControls"><button id="desktopAlerts" type="button" class="desktop-alerts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="desktopAlertsLabel">Ativar notificações</span></button><label class="theme"><span class="theme-glyph" aria-hidden="true">☼</span><input type="checkbox" id="themeToggle" aria-label="Modo noturno"><span class="track" aria-hidden="true"></span><span class="theme-glyph" aria-hidden="true">☾</span></label>
     </div>
   </header>
-  <div class="top">
+  <section id="operations" hidden aria-label="Fila de portabilidades">
+ <div class="operations-grid">
+  <div class="operations-queue">
+   <div id="operationSummary" class="operations-summary"></div>
+   <div class="operations-filters">
+    <label class="operation-search"><span class="visually-hidden">Buscar</span><span id="operationSearchIcon" aria-hidden="true"></span><input id="operationSearch" type="search" placeholder="Cliente, CNPJ, pedido ou linha"></label>
+    <label>Solicitante<select id="operationRequester"></select></label>
+    <label>Prazo<select id="operationDue"><option value="">Todos</option><option value="today">Hoje e anteriores</option><option value="future">Próximos dias</option><option value="none">Sem prazo</option></select></label>
+   </div>
+   <div class="operations-tools"><button id="operationSmsQueue" type="button" aria-pressed="false"></button><details class="operations-lots"><summary>Lotes e devolução</summary><div class="actions"><label>Lote de origem<select id="operationBatch"></select></label><button id="exportBatch" type="button">Baixar devolução CSV</button></div></details></div>
+   <div id="operationBulk" class="operations-bulk" hidden></div>
+   <div id="operationRows"></div>
+  </div>
+  <aside id="operationDetail" class="operations-detail" aria-label="Detalhes do pedido"></aside>
+ </div>
+ </section>
+ <div class="operations-grid" id="workspaceGrid" hidden><div class="operations-queue"><div class="operations-summary" id="workspaceSummary"></div><div class="top" id="otherEntry">
     <section class="panel"><div class="panel-heading"><div><h2 id="actionHeading">Acompanhar operações</h2><p id="actionDescription">Cadastre pedidos e acompanhe as etapas do dia.</p></div><span class="tile-icon" aria-hidden="true">▤</span></div>
-      <div class="actions" id="orderActions"><button id="import" class="entry-action"><img src="assets/imagens/excel.svg" alt="">Importar planilha</button><button id="whatsapp" class="entry-action"><img src="assets/imagens/texto.svg" alt="">Colar texto</button></div>
       <div id="noticeActions" hidden>
         <div class="post-hours"><div><strong>Horário comercial</strong><small id="noticeHours"></small></div><button id="noticeSettings" type="button">Configurar horários</button></div>
-        <div class="actions"><button class="primary" id="noticeImport" type="button">Registrar pós-venda</button><button class="post-text-button" id="noticeMessages" type="button">Mensagens e prazos</button></div>
+        <div class="actions" id="noticeHeaderActions"><button class="primary" id="noticeImport" type="button">Registrar pós-venda</button><button class="post-text-button" id="noticeMessages" type="button">Mensagens e prazos</button></div>
       </div>
-      <div id="auditActions" class="audit-tools" hidden><div class="actions"><button class="primary" id="auditUpload">Receber PDF</button><a class="audit-link" href="https://dckbase-auditorias.vercel.app/" target="_blank" rel="noopener">Gerador de auditorias</a><input type="file" id="auditFile" accept=".pdf,application/pdf" hidden></div><div id="auditCount" class="audit-count">0</div><small>Auditorias pendentes ou aguardando recontato</small><p>Os roteiros recebidos ficam salvos neste navegador.</p></div>
+      <div id="auditActions" class="audit-tools" hidden><div class="actions"><button class="primary" id="auditUpload">Receber PDF</button><a id="generatorAudit" class="audit-link" href="https://dckbase-auditorias.vercel.app/" target="_blank" rel="noopener">Gerador de auditorias</a><input type="file" id="auditFile" accept=".pdf,application/pdf" hidden></div><div id="auditCount" class="audit-count">0</div><small>Auditorias pendentes ou aguardando recontato</small><p>Os roteiros recebidos ficam salvos neste navegador.</p></div>
     </section>
-    <section class="panel"><div class="panel-heading"><div><h2 id="searchHeading">Buscar pedidos</h2><p id="searchHint">Localize registros na fila selecionada.</p></div><span class="tile-icon" aria-hidden="true">⌕</span></div>
-      <div class="query"><label>Informação para busca<input type="search" id="search" placeholder="Pedido, vendedor, cliente ou linha"></label><label id="queueFilter"><span id="filterLabel">Filtrar por etapa</span><select id="filter"></select></label><label id="noticeOrderFilter" hidden>Número do pedido<input id="noticeOrderNumber" type="search" placeholder="Informe o número do pedido"></label><div class="range" id="dates" hidden><label>Recebida de<input id="from" type="date"></label><label>Recebida até<input id="to" type="date"></label></div><div id="auditDates" class="query" hidden><label>Data de referência<select id="auditDateField"><option value="received">Recebimento</option><option value="call">Ligação (inclui histórico)</option></select></label><div class="range"><label>De<input id="auditFrom" type="date"></label><label>Até<input id="auditTo" type="date"></label></div>
+    <section class="panel workspace-filters"><div class="panel-heading"><div><h2 id="searchHeading">Buscar pedidos</h2><p id="searchHint">Localize registros na fila selecionada.</p></div><span class="tile-icon" aria-hidden="true">⌕</span></div>
+      <div class="query"><label class="workspace-search"><span class="visually-hidden">Buscar</span><span id="workspaceSearchIcon" aria-hidden="true"></span><input type="search" id="search" placeholder="Pedido, vendedor, cliente ou linha"></label><label id="queueFilter"><span id="filterLabel">Filtrar por etapa</span><select id="filter"></select></label><label id="noticeOrderFilter" hidden>Número do pedido<input id="noticeOrderNumber" type="search" placeholder="Informe o número do pedido"></label><div class="range" id="dates" hidden><label>Recebida de<input id="from" type="date"></label><label>Recebida até<input id="to" type="date"></label></div><div id="auditDates" class="query" hidden><label>Data de referência<select id="auditDateField"><option value="received">Recebimento</option><option value="call">Ligação (inclui histórico)</option></select></label><div class="range"><label>De<input id="auditFrom" type="date"></label><label>Até<input id="auditTo" type="date"></label></div>
 <label>Assinatura<select id="auditSignatureFilter"><option value="">Todas</option><option>Sem confirmação</option><option>Pendente</option><option>Confirmada</option></select></label>
-<p id="auditFilterSummary" role="status"></p></div><div id="historyDates" class="range" hidden><label>Envios de<input type="date" id="historyFrom"></label><label>Até<input type="date" id="historyTo"></label></div><div class="actions"><button id="resetSearchFilters" type="button">Limpar filtros</button></div></div>
+<p id="auditFilterSummary" role="status"></p></div><div id="historyDates" class="range" hidden><label>Registros de<input type="date" id="historyFrom"></label><label>Até<input type="date" id="historyTo"></label></div><div class="actions"><button id="resetSearchFilters" type="button">Limpar filtros</button></div></div>
     </section>
   </div>
-  <nav id="workViews" class="actions" aria-label="Exibições da central"></nav><section id="agendaFilters" class="panel" hidden><div class="actions"><label>Agrupar por<select id="agendaDateMode"><option value="target">Próxima data</option><option value="origin">Data de origem</option></select></label><label>De<input id="agendaFrom" type="date"></label><label>Até<input id="agendaTo" type="date"></label><label class="agenda-check"><input id="agendaOpen" type="checkbox" checked> Só pendências</label></div><p id="agendaSummary" role="status"></p></section><section class="panel results-panel"><div class="row between"><h2 id="queue"></h2><div class="actions"><button id="clearQueue" class="clear-queue" type="button" disabled>Limpar fila</button><button id="exportHistory" type="button" hidden>Exportar planilha CSV</button><button id="dailyReport" hidden>Emitir relatório do dia</button><button class="primary" id="newDemand" hidden>Nova demanda</button></div></div><nav class="actions post-mode" id="noticeViews" aria-label="Situação dos avisos" hidden></nav><div class="scroll" id="results"></div></section>
+  <nav id="workViews" class="actions" aria-label="Exibições da central"></nav><section id="agendaFilters" class="panel" hidden><div class="actions"><label>Agrupar por<select id="agendaDateMode"><option value="target">Próxima data</option><option value="origin">Data de origem</option></select></label><label>De<input id="agendaFrom" type="date"></label><label>Até<input id="agendaTo" type="date"></label><label class="agenda-check"><input id="agendaOpen" type="checkbox" checked> Só pendências</label></div><p id="agendaSummary" role="status"></p></section><section class="panel results-panel" id="otherResults"><div class="row between"><h2 id="queue"></h2><div class="actions"><button id="clearQueue" class="clear-queue" type="button" disabled>Limpar fila</button><button id="exportHistory" type="button" hidden>Exportar planilha CSV</button><button id="dailyReport" hidden>Emitir relatório do dia</button><button class="primary" id="newDemand" hidden>Nova demanda</button></div></div><nav class="actions post-mode" id="noticeViews" aria-label="Situação dos avisos" hidden></nav><div class="scroll" id="results"></div></section></div><aside class="operations-detail" id="workspaceDetail" aria-label="Detalhes do registro"></aside></div>
   <aside id="deadlineAlerts" hidden aria-label="Lembretes de agendamento">
   <div><strong>Lembretes de agendamento</strong><p id="deadlineMessage" role="status"></p></div>
   <button id="dismissDeadlines" type="button" aria-label="Fechar lembretes">×</button>
@@ -38,7 +55,7 @@
   <div class="actions"><button id="copyReport" class="primary">Copiar texto</button><button id="downloadReport">Baixar .txt</button></div>
   <p id="reportStatus" role="status"></p>
 </dialog>
-<dialog id="editor"></dialog><dialog id="importer"></dialog><dialog id="whatsappDialog"></dialog><dialog id="demandDialog"></dialog><dialog id="auditIntakeDialog"></dialog>
+<article id="operationPrint"></article><dialog id="bulkDialog"></dialog><dialog id="editor"></dialog><dialog id="importer"></dialog><dialog id="whatsappDialog"></dialog><dialog id="demandDialog"></dialog><dialog id="auditIntakeDialog"></dialog>
 <div id="validationToast" popover="manual" hidden>
   <img class="validation-logo" src="assets/imagens/logo-aviso.webp" alt="" width="30" height="30">
   <span id="validationMessage" role="alert"></span>
@@ -50,4 +67,4 @@
   </div>
 </section>
 <dialog id="flowDialog"></dialog><dialog id="noticeDialog"></dialog><dialog id="manualNoticeDialog" aria-labelledby="manualNoticeHeading"></dialog><script src="scripts/validation.js"></script>
-<script src="scripts/painel.js"></script><script src="scripts/avisos.js"></script><script src="scripts/historico.js"></script><script src="scripts/fluxo.js"></script><script src="scripts/auditorias.js"></script></body></html>
+<script src="scripts/painel.js"></script><script src="scripts/avisos.js"></script><script src="scripts/historico.js"></script><script src="scripts/fluxo.js"></script><script src="scripts/operacoes.js"></script><script src="scripts/auditorias.js"></script></body></html>

@@ -26,3 +26,11 @@ Para compartilhar, envie a pasta inteira. Para o gerador, a pasta `consultores/`
 ## Auditorias
 
 Em **Auditorias**, filtre pelo recebimento ou pela data da ligação, incluindo atendimentos anteriores no histórico. O botão **Gerador de auditorias** abre a versão online. A gravação fica no sistema de origem, como o FlowSales. O backup JSON do painel não inclui auditorias nem PDFs.
+
+### Operações e devolução de lotes
+
+Em **Operações**, cadastre um pedido avulso ou importe a aba de uma planilha. Selecione linhas com a mesma próxima ação para registrar o resultado em lote. O painel registra o que foi feito no VivoCorp e guarda as tentativas por pedido.
+
+Para devolver um lote, escolha-o em **Lote de origem** e clique em **Baixar devolução CSV**. O arquivo preserva as colunas de dados da aba importada e acrescenta o status atual das linhas vinculadas. Registros sem vínculo são sinalizados para revisão. O arquivo original permanece no computador de quem o enviou. A devolução reflete o estado no momento do download e pode ser aberta no Excel.
+
+No painel de detalhes, use **Copiar resumo** para enviar um retorno ao solicitante ou **Exportar PDF** e escolha **Salvar como PDF** na janela de impressão.
