@@ -148,17 +148,67 @@ body .hero h1 {
  #operationEntry {justify-content:flex-start;flex-wrap:wrap}
  .sidebar #panelControls {margin:5px 0 0;max-width:none}
 }
-@media(max-width:550px) {
- .operations-summary {gap:5px}
- .operation-card {padding:8px 5px;font-size:.72rem;gap:4px}
- .operation-card>span .operation-icon {width:16px;height:16px}
- .operation-card small {display:block}
- .operations-filters {grid-template-columns:1fr 1fr}
- .operations-filters>label:first-child {grid-column:1/-1}
- .operation-cols {grid-template-columns:16px minmax(0,1.15fr) minmax(0,1fr) minmax(55px,.7fr) 22px;gap:4px;padding:8px 5px}
- .operation-client,.operation-cols small {font-size:.70rem}
- .operation-pill {font-size:.67rem;padding:3px 5px;gap:3px}
- .operation-pill .operation-icon {width:13px;height:13px}
+@media (max-width:600px) {
+ body main {padding:16px 12px 28px}
+ body .hero {gap:10px}
+ body .hero h1 {font-size:clamp(1.25rem,5.5vw,1.6rem);overflow-wrap:anywhere}
+ #operationEntry,#workspaceActions {justify-content:flex-start;gap:7px}
+ #operationEntry button,#workspaceActions :is(button,.audit-link):not([hidden]) {
+  flex:1 1 auto;min-width:0;min-height:44px;padding:8px 9px;font-size:.8rem;white-space:normal;
+ }
+ #operationEntry .operation-icon {width:17px;height:17px}
+ .operations-summary {grid-template-columns:minmax(0,1fr);gap:6px}
+ .operation-card {min-height:0;padding:9px 10px;align-items:center;gap:8px;font-size:.8rem}
+ .operation-card>span .operation-icon {width:19px;height:19px}
+ .operation-card>div {flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .operation-card-title {min-width:0;overflow-wrap:anywhere}
+ .operation-card-value {margin:0;flex:0 0 auto;gap:4px;flex-wrap:nowrap}
+ .operation-card-value strong {font-size:1.25rem}
+ .operation-card-value small {font-size:.67rem;white-space:nowrap}
+ .operations-filters,.workspace-filters .query {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:10px}
+ .operations-filters>label:first-child,.workspace-search {grid-column:1/-1}
+ .operations-filters :is(input,select),.workspace-filters :is(input,select) {font-size:1rem;min-height:44px}
+ .operations-lots .actions label {flex:1 1 100%}
+ .operations-bulk {gap:6px;padding:8px}
+ .bulk-count {flex-basis:100%;justify-content:flex-start}
+ .operations-bulk button {min-height:40px;max-width:100%;white-space:normal}
+ .operation-table {gap:6px}
+ .operation-cols {padding:8px 9px;gap:5px 8px}
+ .operation-table-head {grid-template-columns:20px minmax(0,1fr)}
+ .operation-table-head span:nth-child(n+3) {display:none}
+ .operation-order {border:1px solid var(--operation-line);border-radius:9px}
+ .operation-order .operation-cols {
+  grid-template-columns:20px minmax(0,1fr) 40px;
+  grid-template-areas:"select identity more" ". action more" ". due more";
+  align-items:start;
+ }
+ .operation-order .operation-cols :is(input[type=checkbox],.operation-more) {align-self:center}
+ .operation-order input[type=checkbox] {grid-area:select}
+ .operation-order .operation-identity {grid-area:identity}
+ .operation-order .operation-pill {grid-area:action;font-size:.74rem;max-width:100%}
+ .operation-order .operation-due {grid-area:due;display:flex;align-items:baseline;gap:5px}
+ .operation-order .operation-more {grid-area:more;min-width:40px;min-height:40px}
+ .operation-order .operation-client {font-size:.85rem}
+ .operations-detail {padding:12px;scroll-margin-top:12px}
+ .operations-detail h2 {overflow-wrap:anywhere}
+ .operations-detail .operation-timeline {max-height:min(360px,52dvh)}
+ .operation-report button {min-height:44px}
+ #workspaceGrid .top {margin:12px 0}
+ #workspaceGrid #results .mobile-cell-content .actions {gap:6px}
+ #workspaceGrid #results .mobile-cell-content .actions button {max-width:100%;overflow-wrap:anywhere}
+ dialog {width:min(100% - 16px, 800px);max-width:calc(100% - 16px);padding:12px}
+ dialog fieldset,dialog label,dialog .grid>* {min-width:0}
+ dialog :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:1rem;max-width:100%}
+ dialog .grid {grid-template-columns:minmax(0,1fr)}
+ dialog .actions button {max-width:100%;min-height:42px;white-space:normal;overflow-wrap:anywhere}
+ #noticeDialog {padding:12px}
+}
+@media (max-width:360px) {
+ body .sidebar nav {gap:2px}
+ body .sidebar nav button {padding-inline:2px;font-size:.66rem}
+ #workspaceActions :is(button,.audit-link):not([hidden]) {flex-grow:1}
+ #workspaceGrid #results .responsive-results td {grid-template-columns:minmax(66px,29%) minmax(0,1fr)}
+ #noticeDialog .post-message-grid textarea {height:90px}
 }
 @media print {
  body.printing-operation>*:not(#operationPrint) {display:none!important}
@@ -268,4 +318,8 @@ body .hero h1 {
 @media (max-width:520px) {
  #noticeDialog .post-message-grid {grid-template-columns:1fr}
  #noticeDialog .post-message-grid textarea {height:100px}
+}
+
+@media (max-width:600px) {
+ #noticeDialog :is(input:not([type=checkbox]),select,textarea) {font-size:1rem}
 }

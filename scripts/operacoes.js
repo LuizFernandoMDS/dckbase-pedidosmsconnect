@@ -139,7 +139,7 @@ function renderOperations(){
    const {o}=items[0],last=o.events?.at(-1);
    return '<div class="operation-order'+(activeOperation===o.id?' active':'')+'">'+items.map((item,index)=>
     '<div class="operation-cols"><input type="checkbox" data-select-line="'+escape(item.key)+'" aria-label="Selecionar linha '+escape(formatQueuePhone(item.l.phone))+'" '+(selectedOperations.has(item.key)?'checked ':'')+(!selectable.has(item.key)?'disabled':'')+'>'+
-    '<div>'+(index===0?'<button type="button" class="operation-client" data-order="'+escape(o.id)+'">'+escape(o.client||'Razão social a informar')+'</button><small>'+escape(o.ref&&!usesInternalRef(o.ref)?'#'+o.ref:postOrderLabel(o.ref))+'</small>':'')+
+    '<div class="operation-identity">'+(index===0?'<button type="button" class="operation-client" data-order="'+escape(o.id)+'">'+escape(o.client||'Razão social a informar')+'</button><small>'+escape(o.ref&&!usesInternalRef(o.ref)?'#'+o.ref:postOrderLabel(o.ref))+'</small>':'')+
     '<small>'+escape(formatQueuePhone(item.l.phone))+'</small>'+(index===0&&last?'<small class="operation-last">Última movimentação · '+escape(stamp(last.at))+'</small>':'')+'</div>'+
     '<span class="operation-pill '+item.group+'">'+operationIcon(operationItemIcon(item))+'<span>'+escape(item.action==='request'&&item.group==='ready'?'Solicitar SPN':item.title)+'</span></span>'+operationDueMarkup(item,now)+
     '<button type="button" class="operation-more" data-line="'+escape(item.key)+'" aria-label="Ações da linha">'+operationIcon('more')+'</button></div>').join('')+'</div>';
@@ -154,7 +154,11 @@ function renderOperations(){
   if(box.checked)selectedOperations.add(box.dataset.selectLine);else selectedOperations.delete(box.dataset.selectLine);
   renderOperations();
  });
- rows.querySelectorAll('[data-order]').forEach(b=>b.onclick=()=>{activeOperation=b.dataset.order;renderOperations()});
+ rows.querySelectorAll('[data-order]').forEach(b=>b.onclick=()=>{
+  activeOperation=b.dataset.order;
+  renderOperations();
+  if(window.matchMedia('(max-width: 940px)').matches)$('operationDetail').scrollIntoView({block:'start'});
+ });
  rows.querySelectorAll('[data-line]').forEach(b=>b.onclick=()=>{
   const item=visible.find(i=>i.key===b.dataset.line);
   activeOperation=item.o.id;renderOperations();showOperationLine(item);
