@@ -16,7 +16,7 @@ function agendaItem(o,l,now){
   case 'SPN solicitado':
    if(!attempt){label='Informar horário da solicitação';break}
    time=smsDeadline(flow);target=dayAt(time);
-   label=time<=now?'SMS pendente · conferir SPN no VivoCorp':'Aguardando prazo do SPN';break;
+   label=time<=now?'SMS pendente · conferir SPN no InfoB2B':'Aguardando prazo do SPN';break;
   case 'SPN liberado':label='Tentar envio de SMS';break;
   case 'SMS enviado':
    if(flow.acceptedAt){target=plus3(dayAt(flow.acceptedAt));label='SMS aceito e refletido';break}
@@ -129,13 +129,13 @@ function supervisors(o){
 function actOnAgenda({o,l,flow},action){
  if(action==='edit')return edit(o,false,null,[],'',workView===flowViews[0]?'spn':workView===flowViews[1]?'sms':'completion',l.id);
  const dlg=$('flowDialog'),now=new Date().toISOString();
- const titles={accept:'Confirmar aceite do SMS',start:'Registrar solicitação de SPN',error:'Registrar divergência',remind:'Lembrete para consultor e supervisor'};
+ const titles={accept:'Confirmar aceite do SMS',start:'Registrar limpeza de SPN aberta',error:'Registrar divergência',remind:'Lembrete para consultor e supervisor'};
  const recipients=[o.seller,...supervisors(o)].filter(Boolean).join(', ');
  const message='Lembrete de portabilidade · '+(o.client||o.ref)+'\nPedido '+o.ref+' · Linha '+l.phone+'\nO cliente precisa responder ao SMS de portabilidade enviado em '+br(l.sms)+'. Favor orientar e acompanhar o retorno.';
  dlg.innerHTML='<form><div class="row between"><h2>'+titles[action]+'</h2><button type="button" id="closeFlow">Fechar</button></div>'+
   (action==='accept'?'<p>Registre somente após verificar o aceite refletido no VivoCorp.</p>'+field('Data do aceite no VivoCorp','accepted',today(),'date','required max="'+today()+'"'):
    action==='error'?'<label>Motivo<textarea required name="reason" placeholder="Ex.: CPF do cedente divergente no VivoCorp"></textarea></label>':
-   action==='start'?'<p>Informe a data e hora em que pediu a limpeza no VivoCorp (Brasília).</p>'+field('Data e hora da solicitação','spnAt',today()+'T'+localClock(),'datetime-local','required'):
+   action==='start'?'<p>Informe a data e a hora em que abriu a limpeza no InfoB2B (horário de Brasília).</p>'+field('Data e hora da solicitação','spnAt',today()+'T'+localClock(),'datetime-local','required'):
    '<p>Para: '+escape(recipients||'Informe os responsáveis no pedido ou na solicitação vinculada.')+'</p><textarea id="flowMessage" readonly rows="5">'+escape(message)+'</textarea><button type="button" id="copyFlow">Copiar lembrete</button>')+
   ((flow.attempts?.length||flow.divergences?.length)?'<details><summary>Histórico de tentativas e divergências</summary><ul>'+[...(flow.attempts||[]).map(at=>'SPN · '+stamp(at)),...(flow.divergences||[]).map(x=>stamp(x.at)+' · '+x.reason)].map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul></details>':'')+
   '<button type="submit" class="primary">'+(action==='remind'?'Confirmar que avisei':'Salvar')+'</button></form>';
@@ -186,7 +186,7 @@ try{shownDeadlines=JSON.parse(localStorage.getItem(lastDeadlineAlertKey)||'{}')|
 function checkDeadlines(){
  const now=new Date().toISOString();
  const tasks=data.flatMap(o=>o.lines.map(l=>agendaItem(o,l,now))).filter(x=>
-  x.label==='SMS pendente · conferir SPN no VivoCorp'||x.label==='Lembrar de responder o SMS')
+  x.label==='SMS pendente · conferir SPN no InfoB2B'||x.label==='Lembrar de responder o SMS')
   .map(x=>({id:x.l.id+':'+(x.time||x.flow.smsAt||x.l.sms),label:x.label,client:x.o.client}));
  const day=dayAt(now);
  for(const o of data)for(const l of o.lines){

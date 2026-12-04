@@ -21,8 +21,8 @@ function filteredHistory(query,from,to){
   const movements=(order.events||[]).flatMap((event,index)=>{
    if(!inRange(event.at))return [];
    const text=event.text||'';
-   const label=/Divergência:/.test(text)?'Divergência registrada':/Limpeza de SPN solicitada/.test(text)?'Limpeza de SPN':
-    /SPN liberado/.test(text)?'Liberação do SPN':/SMS reenviado/.test(text)?'SMS reenviado':/SMS registrado/.test(text)?'SMS enviado':
+   const label=/Divergência:/.test(text)?'Divergência registrada':/Limpeza de SPN (solicitada|aberta)|SPN solicitado/.test(text)?'Limpeza de SPN aberta':
+    /SPN liberado|Limpeza de SPN feita/.test(text)?'Limpeza de SPN feita':/SMS reenviado/.test(text)?'SMS reenviado':/SMS registrado/.test(text)?'SMS enviado':
     /SMS aceito/.test(text)?'Aceite de SMS':/→ Portada|→ Ativada/.test(text)?'Portabilidade concluída':/Pedido cadastrado/.test(text)?'Pedido cadastrado':'Movimentação do pedido';
    return [{order,id:'event-'+index,label,at:event.at,event,type:'Operações'}];
   });
@@ -64,7 +64,7 @@ function exportHistory(rows){
   return '"'+safe.replaceAll('"','""')+'"';
  };
  const records=[['Cliente','CNPJ','Pedido','Origem','Registro','Data e hora','Detalhes'],...rows.map(({order,label,at,event,type})=>
-  [order.client,formatQueueCnpj(order.cnpj),usesInternalRef(order.ref)?'':order.ref,type,label,stamp(at),event?.text||''])];
+  [order.client,formatQueueCnpj(order.cnpj),usesInternalRef(order.ref)?'':order.ref,type,label,stamp(at),spnHistoryText(event?.text)])];
  download('historico-dckbase-'+today()+'.csv','\uFEFF'+records.map(row=>row.map(cell).join(';')).join('\r\n'),'text/csv;charset=utf-8');
 }
 

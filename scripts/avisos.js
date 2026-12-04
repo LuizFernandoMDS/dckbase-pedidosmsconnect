@@ -56,6 +56,7 @@ Atenciosamente,`;
 function collectNotices(){
  return data.flatMap(o=>{
   const existing=o.notices||{}, entries=[];
+  if(operationEmailOnly(o))return [];
   const acceptances=o.lines.filter(l=>['SMS enviado','Portada','Ativada'].includes(l.stage))
    .map(l=>l.flow?.acceptedAt).filter(at=>at&&Number.isFinite(Date.parse(at))).map(dayAt).sort();
   const direct=validNoticeDate(o.postSaleOn)?o.postSaleOn:'';
@@ -316,6 +317,7 @@ function prepareDirectPostSale(rows,date,immediate=false){
   const candidates=next.filter(o=>ref?normalize(o.ref)===normalize(ref):digits(o.cnpj)===cnpj);
   if(candidates.length>1){warn('Mais de um pedido para este CNPJ. Informe o número do pedido.');continue}
   const existing=candidates[0];
+  if(existing&&operationEmailOnly(existing)){warn('Este pedido é tratado exclusivamente por e-mail.');continue}
   if(existing&&digits(existing.cnpj)!==cnpj){warn('O número do pedido já está associado a outro CNPJ.');continue}
   if(existing?.notices?.mve){warn('O primeiro acesso já foi enviado. Para cadastrar novamente, exclua esse envio na aba Histórico.');continue}
   const cleared=existing?.postSaleOn&&existing.clearedNotices?.mve===existing.postSaleOn;

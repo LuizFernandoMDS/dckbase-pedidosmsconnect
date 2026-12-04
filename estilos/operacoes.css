@@ -323,3 +323,21 @@ body .hero h1 {
 @media (max-width:600px) {
  #noticeDialog :is(input:not([type=checkbox]),select,textarea) {font-size:1rem}
 }
+
+#excelSyncStatus {margin:0 0 12px;padding:8px 10px;border-left:3px solid var(--primary);background:var(--soft);font-size:.8rem;overflow-wrap:anywhere}
+
+#excelSyncChanges {margin:0 0 12px;font-size:.83rem}
+#excelSyncChanges summary {cursor:pointer;color:var(--accent)}
+#excelSyncResults {max-height:330px;overflow:auto}
+.excel-change {display:grid;gap:5px;padding:8px;border-bottom:1px solid var(--border)}
+.excel-change small {overflow-wrap:anywhere}
+.excel-change .actions button {font-size:.78rem}
+
+#operationEntry #whatsapp[hidden],#operationSmsQueue[hidden],#operationBulk[hidden] {display:none}
+
+.operation-line-supervisor {margin-top:4px}
+.operation-line-supervisor button {
+ padding:2px 6px;color:var(--accent);font-size:.72rem;line-height:1.35;
+ text-align:left;overflow-wrap:anywhere;white-space:normal;max-width:100%;
+}
+.operation-negative-reason {color:var(--critical);padding:8px;border-radius:8px;background:var(--critical-bg)}

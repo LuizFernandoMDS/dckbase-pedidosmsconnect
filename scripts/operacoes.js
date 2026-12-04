@@ -27,11 +27,11 @@ const operationGroups=[
  ['issue','Com divergência','alert']
 ];
 const operationActions={
- request:'Registrar solicitação de SPN', release:'Confirmar liberação do SPN', releaseEarly:'Confirmar liberação antecipada',
+ review:'Conferir status no VivoCorp', request:'Registrar limpeza de SPN aberta', release:'Confirmar limpeza de SPN feita', releaseEarly:'Confirmar limpeza feita antes do prazo',
  sms:'Registrar SMS enviado', resend:'Registrar reenvio do SMS', accept:'Registrar aceite do SMS',
  port:'Registrar portabilidade concluída', error:'Registrar divergência'
 };
-let operationGroup='',activeOperation='',selectedOperations=new Set();
+let operationGroup='',activeOperation='',activeOperationLine='',selectedOperations=new Set();
 let smsQueueOnly=false;
 const operationKey=(o,l)=>o.id+':'+l.id;
 
@@ -40,11 +40,16 @@ function operationItem(o,l,now){
  let target=agendaTarget;
  let group='waiting',action='',title=label;
  switch(l.stage){
-  case 'Conferir cedente': group='ready';action='request';break;
-  case correctionStage: group='issue';action='request';title='Refazer SPN';break;
+  case 'Conferir cedente':
+   if(l.intakeReview==='required'||l.intakeReview==='pending'){
+    group=l.intakeReview==='required'?'ready':'waiting';action='review';title=l.intakeReview==='required'?'Conferir status no VivoCorp':'Aguardando retorno';target=flow.reviewDue||'';
+   }else{group='ready';action='request'}
+   break;
+  case correctionStage: group='issue';action='request';title='Reabrir limpeza de SPN';break;
   case 'SPN solicitado':
    if(!flow.spnAt){group='ready';action='start';break}
-   if(time<=now){group='ready';action='release';title='Conferir SPN'}
+   title='Limpeza de SPN aberta';
+   if(time<=now){group='ready';action='release';title='Conferir limpeza de SPN aberta'}
    break;
   case 'SPN liberado': group='ready';action='sms';title='Enviar SMS';break;
   case 'SMS enviado':
@@ -61,11 +66,11 @@ function operationItem(o,l,now){
 }
 
 function operationRequesters(o){
- return [...new Set([o.requester,...supervisors(o),...batches.filter(batch=>batch.links.some(group=>group.some(link=>link.orderId===o.id))).map(batch=>batch.requester)].filter(Boolean))];
+ return [...new Set([o.requester,...o.lines.flatMap(l=>operationLineSupervisors(o,l)),...supervisors(o),...batches.filter(batch=>batch.links.some(group=>group.some(link=>link.orderId===o.id))).map(batch=>batch.requester)].filter(Boolean))];
 }
 
 function operationDueText(item){
- return item.time?stamp(item.time):item.target?br(item.target):'—';
+ return item.time?stamp(item.time):item.target?br(item.target):item.flow.reviewDue?br(item.flow.reviewDue):'—';
 }
 
 function operationItemIcon(item){
@@ -87,22 +92,24 @@ function operationTime(at){
 }
 function renderOperations(){
  const now=new Date().toISOString(),q=normalize($('operationSearch').value);
+ const scopedBatches=operationSpreadsheetBatches();
+ const spreadsheetLines=new Set(scopedBatches.flatMap(b=>b.links.flat().map(l=>l.orderId+':'+l.lineId)));
  const batchOptions=$('operationBatch'),batchId=batchOptions.value;
- batchOptions.replaceChildren(new Option('Todos os lotes',''),...batches.slice().reverse().map(b=>new Option([b.name,b.requester].filter(Boolean).join(' · '),b.id)));
- batchOptions.value=batches.some(b=>b.id===batchId)?batchId:'';
- const batch=batches.find(b=>b.id===batchOptions.value);
- $('exportBatch').disabled=!batch;
- $('exportBatch').onclick=batch?()=>downloadOperationBatch(batch):null;
+ batchOptions.replaceChildren(new Option('Todos os lotes',''),...scopedBatches.slice().reverse().map(b=>new Option([b.name,b.requester].filter(Boolean).join(' · '),b.id)));
+ batchOptions.value=scopedBatches.some(b=>b.id===batchId)?batchId:'';
+ $('dailySupervisorReport').onclick=()=>showSupervisorReport();
+ const batch=scopedBatches.find(b=>b.id===batchOptions.value);
  const batchLines=batch?new Set(batch.links.flat().map(l=>l.orderId+':'+l.lineId)):null;
  const requestFilter=$('operationRequester'),requester=requestFilter.value;
- const orderRequesters=new Map(data.filter(o=>o.lines.length).map(o=>[o.id,operationRequesters(o)]));
- const names=[...new Set([...orderRequesters.values()].flat())].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const orderRequesters=new Map(data.filter(o=>o.lines.some(l=>spreadsheetLines.has(operationKey(o,l)))).map(o=>[o.id,operationRequesters(o)]));
+ const lineNames=(o,l)=>{const names=operationLineSupervisors(o,l);return names.length?names:orderRequesters.get(o.id)||[]};
+ const names=[...new Set(data.flatMap(o=>o.lines.filter(l=>spreadsheetLines.has(operationKey(o,l))).flatMap(l=>lineNames(o,l))))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  requestFilter.replaceChildren(new Option('Todos',''),...names.map(name=>new Option(name,name)));
  requestFilter.value=names.includes(requester)?requester:'';
  const due=$('operationDue').value,day=dayAt(now);
  const candidates=data.flatMap(o=>o.lines.map(l=>operationItem(o,l,now))).filter(({o,l,key,target})=>
-  (!batchLines||batchLines.has(key))&&(!requestFilter.value||orderRequesters.get(o.id)?.includes(requestFilter.value))&&
-  matchesQueue(q,[o.client,o.cnpj,o.ref,l.phone,o.seller,...(orderRequesters.get(o.id)||[])],[o.cnpj,o.ref,l.phone])&&
+  spreadsheetLines.has(key)&&(!batchLines||batchLines.has(key))&&(!requestFilter.value||lineNames(o,l).some(name=>normalize(name)===normalize(requestFilter.value)))&&
+  matchesQueue(q,[o.client,o.cnpj,o.ref,l.phone,operationLineSeller(o,l),o.seller,...(orderRequesters.get(o.id)||[])],[o.cnpj,o.ref,l.phone])&&
   (!due||(due==='today'&&target&&target<=day)||(due==='future'&&target>day)||(due==='none'&&!target)));
  const total=new Set(candidates.map(i=>i.o.id)).size;
  const summary=$('operationSummary');
@@ -121,49 +128,39 @@ function renderOperations(){
   orders.get(item.o.id).push(item);
  }
  if(!visible.some(i=>i.o.id===activeOperation))activeOperation=visible[0]?.o.id||'';
- const selectable=new Set(visible.filter(i=>operationActions[i.action]).map(i=>i.key));
- selectedOperations=new Set([...selectedOperations].filter(k=>selectable.has(k)));
- const chosen=visible.filter(i=>selectedOperations.has(i.key));
- const actions=chosen.length&&chosen.every(i=>i.action===chosen[0].action)?[chosen[0].action]:[];
- if(chosen.length&&chosen.every(i=>i.action==='accept'))actions.push('resend');
- if(chosen.length&&chosen.every(i=>['SPN solicitado','SPN liberado','SMS enviado'].includes(i.l.stage)&&!i.flow.acceptedAt))actions.push('error');
- const bulk=$('operationBulk');
- bulk.hidden=!chosen.length;
- bulk.innerHTML='<span class="bulk-count">'+operationIcon('check')+' '+chosen.length+(chosen.length===1?' linha selecionada':' linhas selecionadas')+'</span>'+actions.map(action=>'<button type="button" data-bulk="'+action+'"'+(action==='error'?' class="operation-error"':'')+'>'+operationIcon(action==='sms'?'send':action==='error'?'alert':'check')+operationActions[action]+'</button>').join('')+
-  (!actions.length?'<small>Selecione linhas com a mesma próxima ação.</small>':'')+'<button type="button" id="unselectOperations">Limpar seleção</button>';
- bulk.querySelectorAll('[data-bulk]').forEach(b=>b.onclick=()=>openOperationBulk(chosen,b.dataset.bulk));
- $('unselectOperations').onclick=()=>{selectedOperations.clear();renderOperations()};
+ const selected=visible.find(i=>i.o.id===activeOperation&&i.l.id===activeOperationLine)||
+  visible.find(i=>i.o.id===activeOperation);
+ activeOperationLine=selected?.l.id||'';
+ $('operationBulk').hidden=true;
  const rows=$('operationRows');
- rows.innerHTML='<div class="operation-table"><div class="operation-cols operation-table-head"><input id="selectOperationRows" type="checkbox" aria-label="Selecionar linhas na exibição"><span>Cliente / pedido</span><span>Próxima ação</span><span>Prazo ↑</span><span></span></div>'+
+ rows.innerHTML='<div class="operation-table"><div class="operation-cols operation-table-head"><span></span><span>Cliente / pedido</span><span>Próxima ação</span><span>Prazo ↑</span><span></span></div>'+
   [...orders.values()].map(items=>{
    const {o}=items[0],last=o.events?.at(-1);
-   return '<div class="operation-order'+(activeOperation===o.id?' active':'')+'">'+items.map((item,index)=>
-    '<div class="operation-cols"><input type="checkbox" data-select-line="'+escape(item.key)+'" aria-label="Selecionar linha '+escape(formatQueuePhone(item.l.phone))+'" '+(selectedOperations.has(item.key)?'checked ':'')+(!selectable.has(item.key)?'disabled':'')+'>'+
+   return '<div class="operation-order'+(activeOperation===o.id?' active':'')+'">'+items.map((item,index)=>{
+    const supervisors=lineNames(o,item.l);
+    const reason=item.group==='issue'?operationDivergenceReason(item.l):'';
+    return '<div class="operation-cols'+(item.l.id===activeOperationLine&&o.id===activeOperation?' operation-line-active':'')+'"><span></span>'+
     '<div class="operation-identity">'+(index===0?'<button type="button" class="operation-client" data-order="'+escape(o.id)+'">'+escape(o.client||'Razão social a informar')+'</button><small>'+escape(o.ref&&!usesInternalRef(o.ref)?'#'+o.ref:postOrderLabel(o.ref))+'</small>':'')+
-    '<small>'+escape(formatQueuePhone(item.l.phone))+'</small>'+(index===0&&last?'<small class="operation-last">Última movimentação · '+escape(stamp(last.at))+'</small>':'')+'</div>'+
-    '<span class="operation-pill '+item.group+'">'+operationIcon(operationItemIcon(item))+'<span>'+escape(item.action==='request'&&item.group==='ready'?'Solicitar SPN':item.title)+'</span></span>'+operationDueMarkup(item,now)+
-    '<button type="button" class="operation-more" data-line="'+escape(item.key)+'" aria-label="Ações da linha">'+operationIcon('more')+'</button></div>').join('')+'</div>';
-  }).join('')+(!orders.size?'<div class="operation-empty">'+operationIcon('search')+'<p>'+(!data.some(o=>o.lines.length)?'Cadastre um pedido ou importe uma planilha para começar.':'Nenhuma linha corresponde aos filtros.')+'</p></div>':'')+'</div>';
- const toggle=$('selectOperationRows');
- if(toggle){
-  toggle.disabled=!selectable.size;toggle.checked=!!selectable.size&&selectedOperations.size===selectable.size;
-  toggle.indeterminate=!!selectedOperations.size&&!toggle.checked;
-  toggle.onchange=()=>{selectedOperations=toggle.checked?new Set(selectable):new Set();renderOperations()};
- }
- rows.querySelectorAll('[data-select-line]').forEach(box=>box.onchange=()=>{
-  if(box.checked)selectedOperations.add(box.dataset.selectLine);else selectedOperations.delete(box.dataset.selectLine);
-  renderOperations();
- });
+    '<small>'+escape(formatQueuePhone(item.l.phone))+'</small>'+
+    (item.group==='issue'?'<div class="operation-line-supervisor">'+(supervisors.length?supervisors.map(name=>'<button type="button" data-supervisor="'+escape(name)+'" title="Filtrar por supervisor">'+escape(name)+'</button>').join(''):'<small>Supervisor a confirmar</small>')+'</div>':'')+(index===0&&last?'<small class="operation-last">Última movimentação · '+escape(stamp(last.at))+'</small>':'')+'</div>'+
+    '<span class="operation-pill '+item.group+'">'+operationIcon(operationItemIcon(item))+'<span>'+escape(item.group==='issue'?(reason||'Negada'):item.action==='request'&&item.group==='ready'?'Abrir limpeza de SPN':item.title)+'</span></span>'+operationDueMarkup(item,now)+
+    '<button type="button" class="operation-more" data-line="'+escape(item.key)+'" aria-label="Ver detalhes da linha">'+operationIcon('more')+'</button></div>';}).join('')+'</div>';
+  }).join('')+(!orders.size?'<div class="operation-empty">'+operationIcon('search')+'<p>'+(!spreadsheetLines.size?'Importe ou vincule a planilha de portabilidades para começar.':'Nenhuma linha corresponde aos filtros.')+'</p></div>':'')+'</div>';
  rows.querySelectorAll('[data-order]').forEach(b=>b.onclick=()=>{
-  activeOperation=b.dataset.order;
+  activeOperation=b.dataset.order;activeOperationLine='';
   renderOperations();
   if(window.matchMedia('(max-width: 940px)').matches)$('operationDetail').scrollIntoView({block:'start'});
  });
  rows.querySelectorAll('[data-line]').forEach(b=>b.onclick=()=>{
   const item=visible.find(i=>i.key===b.dataset.line);
-  activeOperation=item.o.id;renderOperations();showOperationLine(item);
+  activeOperation=item.o.id;activeOperationLine=item.l.id;renderOperations();$('operationDetail').scrollIntoView({block:'nearest'});
  });
- drawOperationDetail(data.find(o=>o.id===activeOperation),now);
+ rows.querySelectorAll('[data-supervisor]').forEach(b=>b.onclick=()=>{
+  requestFilter.value=b.dataset.supervisor;
+  renderOperations();
+  requestFilter.focus();
+ });
+ drawOperationDetail(selected?.o,now,selected?.l);
 }
 
 function canReleaseEarly(item){
@@ -182,7 +179,8 @@ function showOperationLine(item){
  dialog.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
   dialog.close();
   const id=b.dataset.step;
-  if(['start','remind'].includes(id))actOnAgenda(item,id);
+  if(id==='review')openIntakeReview([item]);
+  else if(['start','remind'].includes(id))actOnAgenda(item,id);
   else openOperationBulk([item],id);
  });
  $('editOperationLine').onclick=()=>{dialog.close();edit(item.o,false,null,[],'', ['Conferir cedente',correctionStage,'SPN solicitado'].includes(item.l.stage)?'spn':item.l.stage==='SPN liberado'?'sms':'completion',item.l.id)};
@@ -258,13 +256,14 @@ function applyOperationAction(item,id,value,now){
 }
 
 function openOperationBulk(items,id){
+ if(id==='review')return openIntakeReview(items);
  const dialog=$('bulkDialog');
- const valueField=id==='request'?field('Data e hora da solicitação (Brasília)','value',today()+'T'+localClock(),'datetime-local','required'):
-  id==='releaseEarly'?'<p>O prazo programado ainda está em andamento. Confirme somente se a limpeza já consta como liberada no VivoCorp.</p><label class="operation-release-check"><input type="checkbox" name="value" value="confirmed" required> Conferi a liberação no VivoCorp.</label>':
+ const valueField=id==='request'?field('Data e hora da abertura no InfoB2B (Brasília)','value',today()+'T'+localClock(),'datetime-local','required'):
+  id==='releaseEarly'?'<p>O prazo programado ainda está em andamento. Confirme somente se a limpeza já consta como feita no InfoB2B.</p><label class="operation-release-check"><input type="checkbox" name="value" value="confirmed" required> Conferi a limpeza no InfoB2B.</label>':
   id==='error'?'<label>Motivo da divergência<textarea name="value" required></textarea></label>':
   ['sms','resend','accept'].includes(id)?field('Data confirmada no VivoCorp','value',today(),'date','required max="'+today()+'"'):'';
  dialog.innerHTML='<form><div class="row between"><h2>'+operationActions[id]+'</h2><button id="closeOperationBulk" type="button">Fechar</button></div>'+
-  '<p>'+items.length+' linha(s). Registre somente o resultado já conferido no VivoCorp.</p>'+valueField+
+  '<p>'+items.length+' linha(s). '+(['request','release','releaseEarly'].includes(id)?'Registre a abertura ou a conclusão da limpeza no InfoB2B.':'Registre o resultado conferido no VivoCorp.')+'</p>'+valueField+
   (['sms','resend'].includes(id)?operationSmsFields(items):'')+
   '<p id="operationBulkError" role="alert"></p><button type="submit"'+(id==='error'?' class="operation-error"':' class="primary"')+'>Salvar registro</button></form>';
  $('closeOperationBulk').onclick=()=>dialog.close();
@@ -279,7 +278,7 @@ function openOperationBulk(items,id){
    if(!Number.isFinite(timestamp)||timestamp>Date.now())return showValidation('Informe a data e hora em que o SPN foi solicitado.');
    value=new Date(timestamp).toISOString();
   }
-  if(id==='releaseEarly'&&raw!=='confirmed')return showValidation('Confirme a liberação no VivoCorp.');
+  if(id==='releaseEarly'&&raw!=='confirmed')return showValidation('Confirme a limpeza no InfoB2B.');
   if(id==='error'&&!raw)return showValidation('Informe o motivo da divergência.');
   if(['sms','resend','accept'].includes(id)&&(!validNoticeDate(raw)||raw>today()))return showValidation('Confira a data confirmada no VivoCorp.');
   const updates=new Map();
@@ -330,7 +329,7 @@ function operationReport(o,now){
   ['CNPJ '+(formatQueueCnpj(o.cnpj)||'a informar'),postOrderLabel(o.ref)].join(' · '),
   ['Solicitante: '+(requesters.join(', ')||'a informar'),'Consultor: '+(o.seller||'a informar')].join(' · '),
   '', 'Histórico do pedido',
-  ...(o.events?.length?o.events.map(e=>stamp(e.at)+' — '+e.text):['Sem movimentações registradas.']),
+  ...(o.events?.length?o.events.map(e=>stamp(e.at)+' — '+spnHistoryText(e.text)):['Sem movimentações registradas.']),
   '', 'Próximas ações',
   ...o.lines.map(l=>{const item=operationItem(o,l,now);return formatQueuePhone(l.phone)+' · '+item.title+' · '+operationDueText(item)})
  ].join('\n');
@@ -365,75 +364,81 @@ function operationTimeline(events){
  return '<div class="operation-timeline">'+[...days].map(([day,entries])=>
   '<section><h4>'+br(day)+'</h4><ol>'+entries.map(e=>{
    const notes=e.text.split('\n').filter(Boolean);
-   const primary=notes.find(note=>/Divergência:|Limpeza de SPN solicitada|SPN liberado no VivoCorp|SMS registrado|SMS reenviado|SMS aceito/.test(note))||notes[0]||e.kind;
+   const primary=notes.find(note=>/Divergência:|Limpeza de SPN solicitada|SPN solicitado|SPN liberado|SMS registrado|SMS reenviado|SMS aceito/.test(note))||notes[0]||e.kind;
    const separator=primary.indexOf(' · ');
    const message=separator>=0?primary.slice(separator+3):primary;
    const danger=notes.some(note=>note.includes('Divergência:'))||e.status==='Com divergência';
-   const cleanup=message.startsWith('Limpeza de SPN');
+   const cleanup=message.startsWith('Limpeza de SPN')||message.startsWith('SPN solicitado');
    const retry=cleanup&&notes.some(note=>note.includes('Corrigir cedente → SPN solicitado'));
-   const release=message.startsWith('SPN liberado no VivoCorp');
+   const release=message.startsWith('SPN liberado');
    const icon=danger?'warning':retry?'repeat':cleanup?'broom':/^SMS (registrado|reenviado)/.test(message)?'send':release||message.startsWith('SMS aceito')?'check':'document';
-   const title=danger?'Divergência registrada':retry?'Nova limpeza solicitada':cleanup?'Limpeza solicitada':release?'SPN liberado':
+   const title=danger?'Divergência registrada':retry?'Limpeza de SPN reaberta':cleanup?'Limpeza de SPN aberta':release?'Limpeza de SPN feita':
     message.startsWith('SMS reenviado')?'SMS reenviado':message.startsWith('SMS registrado')?'SMS enviado':message.startsWith('SMS aceito')?'SMS aceito':e.status|| (message==='Pedido cadastrado.'?'Pedido cadastrado':'Movimentação do pedido');
-   return '<li><time>'+operationTime(e.at)+'</time><span class="timeline-marker '+(danger?'issue':'ready')+'">'+operationIcon(icon)+'</span><div><strong>'+escape(title)+'</strong><p>'+escape([...(title==='Pedido cadastrado'?[]:[primary]),...notes.filter(note=>note!==primary&&!note.startsWith('Número do pedido alterado para '))].join('\n'))+'</p></div></li>';
+   return '<li><time>'+operationTime(e.at)+'</time><span class="timeline-marker '+(danger?'issue':'ready')+'">'+operationIcon(icon)+'</span><div><strong>'+escape(title)+'</strong><p>'+escape(spnHistoryText([...(title==='Pedido cadastrado'?[]:[primary]),...notes.filter(note=>note!==primary&&!note.startsWith('Número do pedido alterado para '))].join('\n')))+'</p></div></li>';
   }).join('')+'</ol></section>').join('')+'</div>';
 }
-function drawOperationDetail(o,now){
+function drawOperationDetail(o,now,line){
  const detail=$('operationDetail');
  if(!o){detail.innerHTML='<h2>Detalhes do pedido</h2><div class="operation-detail-empty">'+operationIcon('calendar')+'<p>Selecione um pedido para ver as movimentações e a próxima ação.</p></div>';return}
- const requesters=operationRequesters(o);
+ const requesters=line?operationLineSupervisors(o,line):[];
+ const supervisors=requesters.length?requesters:operationRequesters(o);
+ const seller=line?operationLineSeller(o,line):o.seller;
  const items=o.lines.map(l=>operationItem(o,l,now));
- const next=items.find(item=>item.group==='ready'||item.group==='issue')||items.find(item=>item.group==='waiting');
- const nextAction=next&&(next.action==='release'?['release','Confirmar liberação']:canReleaseEarly(next)?['releaseEarly','Confirmar liberação antecipada']:
-  next.action==='sms'?['sms','Registrar SMS enviado']:next.action==='accept'&&next.target&&next.target<=today()?['resend','Registrar reenvio do SMS']:null);
+ const next=(line&&items.find(item=>item.l.id===line.id&&item.group!=='done'))||items.find(item=>item.group==='ready'||item.group==='issue')||items.find(item=>item.group==='waiting');
+ const negative=operationEmailOnly(o)&&next?.l.stage===correctionStage?next:null;
+ const reason=negative?operationDivergenceReason(negative.l):'';
  const cpfButtons=o.lines.filter(line=>line.cpf).map(line=>
   '<button type="button" data-copy-cpf="'+escape(line.id)+'">Copiar CPF · '+escape(line.phone.slice(-4))+'</button>').join('');
  detail.innerHTML='<h2>'+escape(o.ref&&!usesInternalRef(o.ref)?'Pedido #'+o.ref:postOrderLabel(o.ref))+'</h2><p class="operation-company">'+escape(o.client||'Razão social a informar')+'</p>'+
-  '<div class="operation-people"><div><strong>Solicitante:</strong> '+escape(requesters.join(', ')||'A informar')+'</div><div><strong>Consultor:</strong> '+escape(o.seller||'A informar')+'</div>'+
+  '<div class="operation-people"><div><strong>Supervisor:</strong> '+escape(supervisors.join(', ')||'A informar')+'</div><div><strong>Consultor:</strong> '+escape(seller||'A informar')+'</div>'+
+  (line?'<div><strong>Linha:</strong> '+escape(formatQueuePhone(line.phone))+'</div>':'')+
   (o.cnpj?'<div><strong>CNPJ:</strong> '+escape(formatQueueCnpj(o.cnpj))+' <button id="copyOperationCnpj" type="button">Copiar CNPJ</button></div>':'')+'</div>'+
   '<h3>Histórico do pedido</h3>'+operationTimeline(o.events)+
   (cpfButtons?'<div class="actions operation-cpf">'+cpfButtons+'</div>':'')+
-  (next?'<div class="operation-next">'+operationIcon('calendar')+'<div><strong>Próxima ação</strong><br>'+escape(next.title)+' · '+escape(operationDueText(next))+'</div></div>'+
-  (nextAction?'<button class="operation-detail-action" id="operationDetailAction" type="button">'+operationIcon(['sms','resend'].includes(nextAction[0])?'send':'check')+'<span>'+nextAction[1]+'</span></button>':''):'')+
+  (next?'<div class="operation-next">'+operationIcon('calendar')+'<div><strong>Próxima ação</strong><br>'+escape(next.title)+' · '+escape(operationDueText(next))+'</div></div>':'')+
+  (reason?'<p class="operation-negative-reason"><strong>Motivo da negativa:</strong> '+escape(reason)+'</p>':'')+
+  (negative?'<button id="copyNegativeEmail" class="operation-detail-action operation-error" type="button">Copiar aviso de negativa</button>':'')+
   '<div class="actions operation-report"><button id="copyOperationReport" type="button">'+operationIcon('copy')+'Copiar resumo</button><button id="printOperationReport" type="button">'+operationIcon('download')+'Exportar PDF</button></div>';
  detail.querySelectorAll('[data-copy-cpf]').forEach(button=>button.onclick=()=>{
   const line=o.lines.find(line=>line.id===button.dataset.copyCpf);
   if(line)copyOperationText(digits(line.cpf));
  });
- if(nextAction)$('operationDetailAction').onclick=()=>openOperationBulk([next],nextAction[0]);
+ if(negative)$('copyNegativeEmail').onclick=()=>copyOperationText(negativeEmail(o,negative.l));
  if(o.cnpj)$('copyOperationCnpj').onclick=()=>copyOperationText(digits(o.cnpj));
  $('copyOperationReport').onclick=()=>copyOperationText(operationReport(o,now));
  $('printOperationReport').onclick=()=>printOperationReport(o,now);
 }
 
-function operationBatchRows(batch,now){
+function operationBatchRows(batch,now,supervisor=''){
  const orders=new Map(data.map(o=>[o.id,o]));
  const width=Math.max(...batch.rows.map(r=>r.length));
- const extra=['DCKBase · Linhas','DCKBase · Status','DCKBase · Próxima ação / prazo','DCKBase · Última movimentação','DCKBase · Motivo da divergência','DCKBase · CNPJ (dígitos)','DCKBase · CPF do cedente (dígitos)'];
+ const supervisorColumn=detectColumns(batch.rows[0]).supervisor;
+ const extra=['DCKBase · Linhas','DCKBase · Status','DCKBase · Próxima ação / prazo','DCKBase · Última movimentação','DCKBase · Motivo da divergência','DCKBase · CNPJ (dígitos)',...(batch.emailOnly?[]:['DCKBase · CPF do cedente (dígitos)'])];
  const heading=Array.from({length:width},(_,i)=>batch.rows[0][i]??'');
- return [[...heading,...extra],...batch.rows.slice(1).map((row,index)=>{
+ return [[...heading,...extra],...batch.rows.slice(1).flatMap((row,index)=>{
+  if(supervisor&&supervisorColumn>=0&&normalize(row[supervisorColumn])!==normalize(supervisor))return [];
   const original=Array.from({length:width},(_,i)=>row[i]??'');
-  if(!row.some(v=>String(v??'').trim()))return [...original,...extra.map(()=>'')];
+  if(!row.some(v=>String(v??'').trim()))return [[...original,...extra.map(()=>'')]];
   const links=batch.links[index];
-  if(!links.length)return [...original,'','Sem vínculo · revisar','','','','',''];
+  if(!links.length)return [[...original,'','Sem vínculo · revisar',...extra.slice(2).map(()=>'')]];
   const items=links.map(({orderId,lineId})=>{
    const o=orders.get(orderId), l=o?.lines.find(l=>l.id===lineId);
    return l?operationItem(o,l,now):null;
   });
   const list=fn=>items.map(item=>item?fn(item):'Registro removido').join(' | ');
-  return [...original,list(i=>i.l.phone),list(i=>i.group==='done'?i.l.stage:i.title),
+  return [[...original,list(i=>i.l.phone),list(i=>['SPN solicitado','SPN liberado'].includes(i.l.stage)?spnStageLabel(i.l.stage):i.group==='done'?i.l.stage:i.l.excelSync?.state===i.flow.reviewStatus&&['SMS enviado','SMS reenviado','Negada'].includes(i.flow.reviewStatus)?i.flow.reviewStatus:i.title),
    list(i=>i.group==='done'?'—':i.title+' · '+operationDueText(i)),list(i=>i.o.events?.length?stamp(i.o.events.at(-1).at):'—'),
-   list(i=>i.flow.divergences?.at(-1)?.reason||''),list(i=>digits(i.o.cnpj)),list(i=>digits(i.l.cpf))];
+   list(i=>i.flow.divergences?.at(-1)?.reason||i.flow.reviewNote||''),list(i=>digits(i.o.cnpj)),...(batch.emailOnly?[]:[list(i=>digits(i.l.cpf))])]];
  })];
 }
 
-function downloadOperationBatch(batch){
+function downloadOperationBatch(batch,supervisor=''){
  const cell=value=>{
   const text=String(value??'');
   return '"'+(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text)?"'"+text:text).replaceAll('"','""')+'"';
  };
- const csv='\uFEFF'+operationBatchRows(batch,new Date().toISOString()).map(row=>row.map(cell).join(';')).join('\r\n');
- download(batch.name.replace(/\.(xlsx|csv|tsv|txt)(?=$| · )/i,'').replace(/[<>:"/\\|?*]/g,'-')+'-devolucao.csv',csv,'text/csv;charset=utf-8');
+ const csv='\uFEFF'+operationBatchRows(batch,new Date().toISOString(),supervisor).map(row=>row.map(cell).join(';')).join('\r\n');
+ download((batch.name.replace(/\.(xlsx|csv|tsv|txt)(?=$| · )/i,'')+(supervisor?' - '+supervisor:'')).replace(/[<>:"/\\|?*]/g,'-')+'-devolucao.csv',csv,'text/csv;charset=utf-8');
 }
 $('operationSearch').oninput=renderOperations;
 for(const id of ['operationRequester','operationDue','operationBatch'])$(id).onchange=renderOperations;

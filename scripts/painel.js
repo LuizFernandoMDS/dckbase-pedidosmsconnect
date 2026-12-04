@@ -8,6 +8,8 @@ function applyTheme(){document.documentElement.dataset.theme=themeToggle.checked
 themeToggle.onchange=()=>{applyTheme();try{localStorage.setItem(themeKey,document.documentElement.dataset.theme)}catch{}};
 applyTheme();
 const steps=['Conferir cedente','SPN solicitado','SPN liberado','SMS enviado','Portada','Ativada','Corrigir cedente'];
+const spnStageLabel=value=>({'SPN solicitado':'Limpeza de SPN aberta','SPN liberado':'Limpeza de SPN feita'})[value]||value;
+const spnHistoryText=value=>String(value??'').replace(/Limpeza de SPN solicitada|SPN solicitado/g,'Limpeza de SPN aberta').replace(/SPN liberado/g,'Limpeza de SPN feita');
 const auditStates=['Pendente','Recontato','Aprovada','Com divergência'];
 const types=['Móvel + banda larga','Banda larga','Móvel'];
 const checks={identity:'Titular e dados do pedido',line:'Linhas e plano móvel',fiber:'Endereço e plano de banda larga',price:'Valor e condições da contratação'};
@@ -229,7 +231,7 @@ function drawEditor(){
   const allowed=steps.filter(stage=>stage===l.stage||(!editorMode||spn&&['Conferir cedente','SPN solicitado',correctionStage].includes(stage)||
    sms&&(l.stage==='SPN solicitado'&&stage==='SPN liberado'||l.stage==='SPN liberado'&&stage==='SMS enviado')||
    completion&&(l.stage==='SMS enviado'&&stage==='Portada'||l.stage==='Portada'&&stage==='Ativada')));
-  const stage='<label>Etapa<select name="'+n('stage')+'">'+options(allowed,l.stage)+'</select></label>';
+  const stage='<label>Etapa<select name="'+n('stage')+'">'+allowed.map(value=>'<option value="'+escape(value)+'"'+(value===l.stage?' selected':'')+'>'+escape(spnStageLabel(value))+'</option>').join('')+'</select></label>';
 
   const cedent=field('Nome completo do cedente',n('holder'),l.holder)+field('CPF do cedente',n('cpf'),l.cpf,'text','inputmode="numeric"');
   const smsFields=field('Nº da portabilidade',n('portabilityNumber'),l.portabilityNumber)+field('Data do SMS',n('sms'),l.sms,'date','max="'+today()+'"');
@@ -250,13 +252,13 @@ function drawEditor(){
    '<details><summary>Outras linhas do pedido</summary>'+otherLines.map(lineFields).join('')+'</details>':otherLines.map(lineFields).join('')):'');
  $('editor').innerHTML='<form id="orderform"'+(spn?' class="spn-editor"':'')+'><div class="row between"><h2>'+heading+'</h2><button type="button" id="closeedit">Fechar</button></div>'+
  (spn?(hasSchedule?'<p class="workflow-marker">Lembrete de SPN · '+escape(stamp(smsDeadline(currentLine.flow)))+'</p>':
-   '<p class="spn-intro">Solicite a limpeza no VivoCorp. Ao registrar aqui, começa o prazo de '+noticeSettings.smsHours+' h.</p>'):sms?'<p>Confira a liberação e os dados do cedente no VivoCorp antes de registrar o SMS.</p>':'')+
+   '<p class="spn-intro">Abra a limpeza no InfoB2B. Ao registrar aqui, começa o prazo de '+noticeSettings.smsHours+' h.</p>'):sms?'<p>Confira a limpeza no InfoB2B. Acompanhe o disparo e o aceite do SMS no VivoCorp.</p>':'')+
  (spn?'<section class="spn-order" aria-label="Identificação do pedido"><h3>Dados do pedido</h3><div class="grid">'+primary+'</div></section>':'<div class="grid">'+primary+'</div>')+lineContent+
  '<details class="editor-extra"><summary>Dados complementares</summary><div class="grid">'+extra+'</div>'+(!spn?'<button type="button" id="addline">Adicionar linha</button>':'')+'</details>'+
  (!spn?'<details class="legacy-audit"><summary>Auditoria vinculada</summary><fieldset id="audit"><legend>Auditoria por ligação</legend><div class="grid"><label>Resultado<select name="auditStatus">'+options(auditStates,a.status)+'</select></label>'+
  field('Data da ligação','auditDate',a.date,'date','max="'+today()+'"')+'</div><div class="checks">'+auditChecks(o.type).map(k=>'<label><input type="checkbox" name="auditCheck" value="'+k+'" '+(a.checks.includes(k)?'checked':'')+'>'+checks[k]+'</label>').join('')+'</div>'+
  '<label>Observações<textarea name="auditNotes" placeholder="Divergência, retorno combinado ou protocolo">'+escape(a.notes)+'</textarea></label></fieldset></details>':'')+
- '<div class="row stage-actions">'+(canRequest?'<button class="primary" type="submit" value="request-spn">Registrar solicitação de SPN</button>':'')+
+ '<div class="row stage-actions">'+(canRequest?'<button class="primary" type="submit" value="request-spn">Registrar limpeza de SPN aberta</button>':'')+
  '<button '+(canRequest?'':'class="primary" ')+'type="submit">Salvar dados</button>'+(original?'<button type="button" id="delete">Excluir pedido</button>':'')+'</div><p id="editerror" role="alert"></p></form>';
  $('closeedit').onclick=()=>$('editor').close();
  $('addline').onclick=()=>{capture();const added=line();draft.lines.push(added);activeEditorLine=added.id;selectedSpnLines.add(added.id);drawEditor();$('orderform').querySelector('[name$="_phone"]:last-of-type')?.focus()};
@@ -289,7 +291,7 @@ function drawEditor(){
    if(l.cpf&&!validCPF(l.cpf))return fail('Confira o CPF do cedente da linha '+l.phone+'.');
    const previous=original?.lines.find(x=>x.id===l.id),previousStage=previous?.stage;
    const stageIndex=l.stage===correctionStage?0:steps.indexOf(l.stage);
-   if(previousStage===correctionStage&&!['Corrigir cedente','SPN solicitado'].includes(l.stage))return fail('Depois de corrigir o cedente, registre a nova solicitação de SPN.');
+   if(previousStage===correctionStage&&!['Corrigir cedente','SPN solicitado'].includes(l.stage))return fail('Depois de corrigir o cedente, registre a nova abertura da limpeza de SPN.');
    if(l.stage!==previousStage&&previousStage==='SPN solicitado'&&stageIndex>=2&&(!previous.flow?.spnAt||Date.parse(smsDeadline(previous.flow))>Date.now()))return fail('Registre a solicitação e aguarde o prazo de limpeza de SPN deste pedido.');
    if((!previousStage||previousStage==='Conferir cedente')&&stageIndex>=2)return fail('Registre primeiro a solicitação de limpeza de SPN.');
    if(l.stage==='Portada'&&previousStage==='SMS enviado'&&(!previous.flow?.acceptedAt||plus3(dayAt(previous.flow.acceptedAt))>today()))return fail('Registre o aceite e aguarde o prazo antes de concluir a portabilidade.');
@@ -316,7 +318,7 @@ function drawEditor(){
   if(!spn&&auditChecks(o.type).some(k=>!o.audit.checks.includes(k))&&o.audit.status==='Aprovada')return fail('Confirme todos os itens do serviço antes de aprovar a auditoria.');
   if(!spn&&o.audit.status!=='Pendente'&&!o.audit.date)return fail('Informe a data da ligação.');
   if(!spn&&o.audit.status==='Com divergência'&&!o.audit.notes)return fail('Descreva a divergência nas observações.');
-  if(commit(original?data.map(x=>x.id===o.id?o:x):[o,...data],e.submitter?.value==='request-spn'?'SPN registrado. A conferência foi agendada para daqui a '+noticeSettings.smsHours+' h.':'Pedido salvo.',logOrderChange(o,original)))$('editor').close();
+  if(commit(original?data.map(x=>x.id===o.id?o:x):[o,...data],e.submitter?.value==='request-spn'?'Limpeza de SPN aberta. A conferência foi agendada para daqui a '+noticeSettings.smsHours+' h.':'Pedido salvo.',logOrderChange(o,original)))$('editor').close();
  };
 }
 
@@ -382,18 +384,19 @@ async function workbook(file){
  });
 }
 const columns={
- ref:['Número do pedido','pedido','protocolo pedido','id pedido','n pedido','nº pedido','numero pedido','nro pedido','codigo do pedido','nº do pedido','protocolo do pedido'],
- quote:['Número da cotação','cotacao','numero cotacao','n da cotacao','n cotacao','id cotacao','codigo cotacao'],
+ ref:['Número do pedido','pedido','protocolo pedido','id pedido','n pedido','nº pedido','numero pedido','nro pedido','codigo do pedido','nº do pedido','protocolo do pedido','NR_PEDIDO'],
+ quote:['Número da cotação','cotacao','numero cotacao','n da cotacao','n cotacao','id cotacao','codigo cotacao','NR_COTACAO'],
+ supervisor:['Supervisor','NM_SUPERVISOR'],
  seller:['Vendedor','consultor','responsavel'],
- client:['Razão social','nome empresarial','cliente','nome cliente','nome do cliente','empresa','nome','nome completo'],
- cnpj:['CNPJ do cliente','cnpj'],
- type:['Serviço','tipo','tipo venda','produto'],
+ client:['Razão social','nome empresarial','cliente','nome cliente','nome do cliente','empresa','nome','nome completo','NM_CLIENTE'],
+ cnpj:['CNPJ do cliente','cnpj','CD_CNPJ_CLIENTE'],
+ type:['Serviço','tipo','tipo venda','produto','TP_SOLICITACAO'],
  contact:['Telefone para auditoria','contato','telefone contato'],
  details:['Detalhes da venda','plano','observacao','detalhes'],
- phone:['Linha em portabilidade','linhas em portabilidade','linha a portar','linhas a portar','linha portada','linhas portadas','linha','linhas','numero da linha','numero portado','msisdn','telefone a portar','telefone portado','telefone portabilidade'],
+ phone:['Linha em portabilidade','linhas em portabilidade','linha a portar','linhas a portar','linha portada','linhas portadas','linha','linhas','numero da linha','numero portado','msisdn','telefone a portar','telefone portado','telefone portabilidade','NR_LINHA'],
  genericPhone:['Telefone','celular','numero de telefone','telefone celular'],
  portabilityNumber:['Número da portabilidade','n da portabilidade','n portabilidade','numero portabilidade','protocolo de portabilidade','id portabilidade'],
- carrier:['Operadora de origem','operadora','doadora'],
+ carrier:['Operadora de origem','operadora','doadora','NM_OPERADORA_DOADORA'],
  representativeWhatsApp:['WhatsApp do representante do CNPJ','whatsapp representante','telefone representante'],
  openedOn:['Data de origem do pedido','data de origem','data do pedido','data de entrada'],
  stage:['Etapa da linha confirmada no VivoCorp','etapa da linha','etapa','status portabilidade'],
@@ -416,8 +419,9 @@ function importedPhones(value){
  }).filter(validPhone))];
 }
 const usesInternalRef=ref=>String(ref||'').startsWith('IMP-');
-function importDialog(initial=portfolios[0]){
- const modal=$('importer');let rows=[],sheets=[],preview=[],lineLinks=[],loaded=0,fileRun=0,detected={};
+function importDialog(initial=portfolios[0],initialFile=null,onImported=null){
+ let sourceFile=initialFile;
+ const modal=$('importer');let rows=[],sheets=[],preview=[],lineLinks=[],loaded=0,fileRun=0,detected={},reportFile=false,excluded=0;
  modal.innerHTML='<div class="row between"><h2>Importar planilha</h2><button id="closeimport">Fechar</button></div><p>Selecione a planilha. O painel identifica as colunas e prepara os registros automaticamente.</p>'+
  '<div class="grid"><label>Tipo de demanda<select id="importPortfolio">'+demandTypeOptions(initial)+'</select></label>'+field('Solicitante do lote','importRequester','','text','id="importRequester"')+
  '<label><span class="entry-action"><img src="assets/imagens/excel.svg" alt="">Arquivo Excel, CSV ou TSV</span><input id="importfile" type="file" accept=".xlsx,.csv,.tsv,.txt"></label><label>Aba<select id="sheet" disabled></select></label></div>'+
@@ -433,6 +437,15 @@ function importDialog(initial=portfolios[0]){
 
   if(rows.length<2)throw Error('Inclua cabeçalhos e pelo menos um registro.');
   detected=detectColumns(rows[0]);
+  const headers=rows[0].map(columnKey);
+  reportFile=['nr pedido','nr linha','tp solicitacao','supervisor'].every(key=>headers.includes(key));
+  excluded=0;
+  if(reportFile){
+   const candidates=rows.slice(1).filter(row=>columnKey(row[detected.type]).includes('com portabilidade'));
+   excluded=rows.length-1-candidates.length;
+   rows=[rows[0],...candidates];
+   $('importPortfolio').value=portfolios[1];
+  }
   const needsMapping=detected.phone<0||detected.ref<0||detected.cnpj<0;
   $('mapping').innerHTML=needsMapping?'<details><summary>Ajustar colunas (opcional)</summary><div class="grid">'+Object.entries(columns).map(([k,names])=>{
    const match=detected[k];
@@ -463,7 +476,7 @@ function importDialog(initial=portfolios[0]){
    const existingOrder=grouped.get(groupKey)||(realRef?data.find(o=>normalize(o.ref)===normalize(realRef)):null);
    const identityMatches=existingOrder&&doc&&digits(existingOrder.cnpj)===doc.padStart(14,'0');
    const known=identityMatches?existingOrder.lines:[];
-   lineLinks[i]=known.filter(l=>lineNumbers.includes(l.phone)).map(l=>({orderId:existingOrder.id,lineId:l.id}));
+   lineLinks[i]=known.filter(l=>lineNumbers.includes(l.phone)).map(l=>({orderId:existingOrder.id,lineId:l.id,supervisor:get('supervisor'),seller}));
    const usable=lineNumbers.filter(phone=>!phones.has(phone)&&!known.some(l=>l.phone===phone));
    if(usable.length!==lineNumbers.length)warn('Linha já cadastrada ou repetida no lote.');
    if(!usable.length){if(!lineLinks[i].length)skipped++;continue}
@@ -499,12 +512,12 @@ function importDialog(initial=portfolios[0]){
    const valid=!cpfText||validCPF(cpf);
    if(!valid)warn('Confira o CPF do cedente.');
    for(const phone of usable){
-    const imported={...line(),phone,carrier:get('carrier'),holder:get('holder'),cpf:cpfText&&valid?cpf:'',
+    const imported={...line(),phone,seller,supervisor:get('supervisor'),...(reportFile?{intakeReview:'required'}:{}),carrier:get('carrier'),holder:get('holder'),cpf:cpfText&&valid?cpf:'',
      portabilityNumber:get('portabilityNumber'),
      stage:o.portfolio===portfolios[1]&&confirmedStage&&(get('phone')||explicitPort)?confirmedStage:steps[0],
      note:valid?'':'Conferir CPF informado na planilha.'};
     o.lines.push(imported);
-    lineLinks[i].push({orderId:o.id,lineId:imported.id});
+    lineLinks[i].push({orderId:o.id,lineId:imported.id,supervisor:get('supervisor'),seller});
     phones.set(phone,o.ref);
    }
    grouped.set(key,o);
@@ -512,7 +525,7 @@ function importDialog(initial=portfolios[0]){
   }
   preview=[...grouped.values()];loaded=preview.reduce((n,o)=>n+o.lines.length-(data.find(x=>x.id===o.id)?.lines.length||0),0);
   const linkedRows=lineLinks.filter(group=>group.length).length;
-  $('importstatus').textContent=linkedRows+' registro(s) vinculado(s) à devolução. '+preview.length+' pedido(s), '+loaded+' linha(s) para importar. '+skipped+' registro(s) ignorado(s). ' + preview.flatMap(o=>o.lines).filter(l=>l.stage==='Portada').length+' linha(s) importada(s) como Portada.'+(inferred?' '+inferred+' telefone(s) entram na limpeza para conferir se são linhas a portar.':'');
+  $('importstatus').textContent=(reportFile?excluded+' registros fora do escopo. Comunicação por e-mail. ':'')+linkedRows+' registro(s) vinculado(s) à devolução. '+preview.length+' pedido(s), '+loaded+' linha(s) para importar. '+skipped+' registro(s) ignorado(s). ' + preview.flatMap(o=>o.lines).filter(l=>l.stage==='Portada').length+' linha(s) importada(s) como Portada.'+(inferred?' '+inferred+' telefone(s) entram na limpeza para conferir se são linhas a portar.':'');
   $('importpreview').innerHTML=(preview.length?'<table class="agenda-table"><thead><tr><th>Cliente e pedido</th><th>Linhas</th><th>Situação</th></tr></thead><tbody>'+preview.slice(0,12).map(o=>{
    const missing=usesInternalRef(o.ref)||!o.cnpj||!o.client;
    return '<tr><td><strong>'+escape(o.client||'Cliente a identificar')+'</strong><span class="agenda-meta">'+escape(usesInternalRef(o.ref)?'Pedido a informar':o.ref)+'</span></td><td>'+o.lines.length+'</td><td><span class="state-card state-'+(missing?'pending':'ready')+'">'+(missing?'Dados pendentes':'Pronto para importar')+'</span></td></tr>';
@@ -522,8 +535,9 @@ function importDialog(initial=portfolios[0]){
 
  }
 
- $('importfile').onchange=async e=>{
-  const file=e.target.files[0];if(!file)return;
+ async function readImportFile(file){
+  if(!file)return;
+  sourceFile=file;
   const seq=++fileRun;$('applyimport').disabled=true;$('sheet').disabled=true;$('importstatus').textContent='Lendo arquivo…';
   try{
    if(file.name.toLowerCase().endsWith('.xlsx')){
@@ -533,7 +547,8 @@ function importDialog(initial=portfolios[0]){
     await readSheet(seq,0);
    }else{const raw=await file.text();if(seq===fileRun)loadRows(delimited(raw.replace(/^\uFEFF/,'')))}
   }catch(error){if(seq===fileRun)fail(error)}
- };
+ }
+ $('importfile').onchange=e=>readImportFile(e.target.files[0]);
  async function readSheet(seq,index){
   try{const result=await sheets[index].get();if(seq===fileRun)loadRows(result)}catch(e){if(seq===fileRun)fail(e)}
  }
@@ -545,11 +560,12 @@ function importDialog(initial=portfolios[0]){
   const incoming=new Map(preview.map(o=>[o.id,o]));
   for(const o of preview)if(o.lines.length)linked=logOrderChange(o,data.find(x=>x.id===o.id),linked);
   const next=[...data.map(o=>incoming.get(o.id)||o),...preview.filter(o=>!data.some(x=>x.id===o.id))];
-  const file=$('importfile').files[0];
-  const batch={id:uid(),name:file.name+(sheets.length?' · '+$('sheet').value:''),requester:$('importRequester').value.trim(),rows:rows.map(r=>Array.from(r,v=>String(v??''))),links:lineLinks};
-  if(commit(next,loaded+' linha(s) importada(s).',linked,[...batches,batch])){workView=flowViews[0];selectTab('Registro de portabilidades');modal.close()}
+  const file=sourceFile;
+  const batch={id:uid(),emailOnly:reportFile,name:file.name+(sheets.length?' · '+$('sheet').value:''),requester:$('importRequester').value.trim(),rows:rows.map(r=>Array.from(r,v=>String(v??''))),links:lineLinks};
+  if(commit(next,loaded+' linha(s) importada(s).',linked,[...batches,batch])){workView=flowViews[0];selectTab('Registro de portabilidades');modal.close();onImported?.(file)}
  };
  modal.showModal();
+ if(initialFile)readImportFile(initialFile);
 }
 $('import').onclick=()=>importDialog();
 function download(name,content,mime){
@@ -641,17 +657,27 @@ function editDemand(previous,linkedOrder){
  dialog.showModal();
 }
 function logOrderChange(o,before,linkedDemands=demands){
- const notes=[];
+ const notes=[],movements=[];
  if(!before)notes.push('Pedido cadastrado.');
  before??=order();
  if(o.audit.status!==before.audit.status||o.audit.date!==before.audit.date)notes.push('Auditoria: '+before.audit.status+' → '+o.audit.status+(o.audit.date?' · Ligação em '+br(o.audit.date):''));
  if(o.audit.notes!==before.audit.notes&&o.audit.notes)notes.push('Observação de auditoria: '+o.audit.notes);
  for(const l of o.lines){
   const prev=before.lines.find(x=>x.id===l.id);
+  if(prev){
+   const sent=l.sms&&l.sms!==prev.sms&&l.flow?.smsAttempts?.length>(prev.flow?.smsAttempts?.length||0);
+   const reviewed=l.flow?.reviewAt&&l.flow.reviewAt!==prev.flow?.reviewAt;
+   if(reviewed)notes.push('Linha '+l.phone+' · Conferência no VivoCorp: '+l.flow.reviewStatus+(l.flow.reviewNote?' · '+l.flow.reviewNote:'')+'.');
+   if(reviewed||sent||prev.stage!==l.stage||l.flow?.spnAt!==prev.flow?.spnAt||l.flow?.acceptedAt!==prev.flow?.acceptedAt||l.flow?.remindedAt!==prev.flow?.remindedAt){
+    const spnDate=l.flow?.spnAt&&l.flow.spnAt!==prev.flow?.spnAt?dayAt(l.flow.spnAt):
+     l.flow?.releasedAt&&l.flow.releasedAt!==prev.flow?.releasedAt?dayAt(l.flow.releasedAt):'';
+    movements.push({lineId:l.id,...(spnDate?{date:spnDate}:{}),sms:sent?l.flow.smsAttempts.at(-1).kind:!reviewed&&l.sms&&l.sms!==prev.sms?(prev.sms?'resend':'send'):'',stage:l.stage,review:reviewed?l.flow.reviewStatus:'',reason:l.flow?.reviewNote||l.flow?.divergences?.at(-1)?.reason||''});
+   }
+  }
   if(!prev||prev.stage!==l.stage)notes.push('Linha '+l.phone+': '+(prev?prev.stage+' → ':'')+l.stage);
-  if(l.flow?.releasedAt&&l.flow.releasedAt!==prev?.flow?.releasedAt)notes.push('Linha '+l.phone+' · SPN liberado no VivoCorp'+(l.flow.releasedEarly?' antes do prazo programado':'')+'.');
-  if(l.sms&&(l.sms!==prev?.sms))notes.push('Linha '+l.phone+' · '+(prev?.sms?'SMS reenviado':'SMS registrado')+' em '+br(l.sms)+'.');
-  if(l.flow?.spnAt&&l.flow.spnAt!==prev?.flow?.spnAt)notes.push('Linha '+l.phone+' · Limpeza de SPN solicitada em '+stamp(l.flow.spnAt)+'. Conferência de SMS agendada para '+stamp(smsDeadline(l.flow))+'.');
+  if(l.flow?.releasedAt&&l.flow.releasedAt!==prev?.flow?.releasedAt)notes.push('Linha '+l.phone+' · SPN liberado no InfoB2B'+(l.flow.releasedEarly?' antes do prazo programado':'')+'.');
+  if(l.sms&&(l.sms!==prev?.sms)&&!(l.flow?.reviewAt!==prev?.flow?.reviewAt&&l.flow?.reviewStatus==='SMS já enviado'))notes.push('Linha '+l.phone+' · '+(prev?.sms?'SMS reenviado':'SMS registrado')+' em '+br(l.sms)+'.');
+  if(l.flow?.spnAt&&l.flow.spnAt!==prev?.flow?.spnAt)notes.push('Linha '+l.phone+' · Limpeza de SPN solicitada no InfoB2B em '+stamp(l.flow.spnAt)+'. Conferência de SMS agendada para '+stamp(smsDeadline(l.flow))+'.');
   if(l.flow?.acceptedAt&&l.flow.acceptedAt!==prev?.flow?.acceptedAt)notes.push('Linha '+l.phone+' · SMS aceito no VivoCorp em '+br(dayAt(l.flow.acceptedAt))+'.');
   if(l.flow?.remindedAt&&l.flow.remindedAt!==prev?.flow?.remindedAt)notes.push('Linha '+l.phone+' · Lembrete interno registrado.');
   if((l.flow?.divergences?.length||0)>(prev?.flow?.divergences?.length||0))notes.push('Linha '+l.phone+' · Divergência: '+l.flow.divergences.at(-1).reason);
@@ -661,7 +687,7 @@ function logOrderChange(o,before,linkedDemands=demands){
  if(o.requester!==before.requester&&o.requester)notes.push('Solicitante: '+o.requester+'.');
  if(o.ref!==before.ref)notes.push('Número do pedido alterado para '+o.ref+'.');
  if(!notes.length)return linkedDemands;
- const activity={...event('Pedido '+o.ref,notes.join('\n')),orderId:o.id};
+ const activity={...event('Pedido '+o.ref,notes.join('\n')),orderId:o.id,movements};
  o.events=[...(before.events??[]),activity];
  return linkedDemands.map(d=>d.links.some(l=>l.id===o.id)?{...d,links:d.links.map(l=>l.id===o.id?{...l,ref:o.ref}:l),events:[...d.events,activity]}:d);
 }

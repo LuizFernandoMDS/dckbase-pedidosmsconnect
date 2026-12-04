@@ -8,7 +8,7 @@
 <main>
   <header class="hero"><div><div class="eyebrow">Operações e atendimento</div><h1 id="mainHeading">DCKBase</h1></div>
     <div id="operationEntry" class="actions" hidden>
- <button id="whatsapp" type="button">＋ Cadastrar avulso</button><button id="import" type="button" class="primary">⇧ Importar planilha</button>
+ <button id="whatsapp" type="button" hidden>＋ Cadastrar avulso</button><button id="import" type="button" class="primary">⇧ Importar planilha</button>
  </div><div class="actions" id="workspaceActions" hidden></div><div class="header-controls" id="panelControls"><button id="desktopAlerts" type="button" class="desktop-alerts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="desktopAlertsLabel">Ativar notificações</span></button><label class="theme"><span class="theme-glyph" aria-hidden="true">☼</span><input type="checkbox" id="themeToggle" aria-label="Modo noturno"><span class="track" aria-hidden="true"></span><span class="theme-glyph" aria-hidden="true">☾</span></label>
     </div>
   </header>
@@ -18,11 +18,11 @@
    <div id="operationSummary" class="operations-summary"></div>
    <div class="operations-filters">
     <label class="operation-search"><span class="visually-hidden">Buscar</span><span id="operationSearchIcon" aria-hidden="true"></span><input id="operationSearch" type="search" placeholder="Cliente, CNPJ, pedido ou linha"></label>
-    <label>Solicitante<select id="operationRequester"></select></label>
+    <label>Supervisor<select id="operationRequester"></select></label>
     <label>Prazo<select id="operationDue"><option value="">Todos</option><option value="today">Hoje e anteriores</option><option value="future">Próximos dias</option><option value="none">Sem prazo</option></select></label>
    </div>
-   <div class="operations-tools"><button id="operationSmsQueue" type="button" aria-pressed="false"></button><details class="operations-lots"><summary>Lotes e devolução</summary><div class="actions"><label>Lote de origem<select id="operationBatch"></select></label><button id="exportBatch" type="button">Baixar devolução CSV</button></div></details></div>
-   <div id="operationBulk" class="operations-bulk" hidden></div>
+   <div class="operations-tools"><button id="operationSmsQueue" type="button" hidden aria-pressed="false"></button><button id="excelLink" type="button">Vincular Excel</button><button id="excelSync" type="button">Sincronizar agora</button><input id="excelSyncFile" type="file" accept=".xlsx" hidden><button id="dailySupervisorReport" type="button">Devolutiva por e-mail</button><details class="operations-lots"><summary>Filtrar lote</summary><div class="actions"><label>Lote de origem<select id="operationBatch"></select></label></div></details></div>
+   <p id="excelSyncStatus" role="status" hidden></p><details id="excelSyncChanges" hidden><summary>Ver últimas alterações do Excel</summary><div id="excelSyncResults"></div></details><div id="operationBulk" class="operations-bulk" hidden></div>
    <div id="operationRows"></div>
   </div>
   <aside id="operationDetail" class="operations-detail" aria-label="Detalhes do pedido"></aside>
@@ -67,4 +67,4 @@
   </div>
 </section>
 <dialog id="flowDialog"></dialog><dialog id="noticeDialog"></dialog><dialog id="manualNoticeDialog" aria-labelledby="manualNoticeHeading"></dialog><script src="scripts/validation.js"></script>
-<script src="scripts/painel.js"></script><script src="scripts/avisos.js"></script><script src="scripts/historico.js"></script><script src="scripts/fluxo.js"></script><script src="scripts/operacoes.js"></script><script src="scripts/auditorias.js"></script></body></html>
+<script src="scripts/painel.js"></script><script src="scripts/avisos.js"></script><script src="scripts/historico.js"></script><script src="scripts/fluxo.js"></script><script src="scripts/operacoes.js"></script><script src="scripts/devolutiva.js"></script><script src="scripts/excel-vinculo.js"></script><script src="scripts/equipe-xlsx.js"></script><script src="scripts/auditorias.js"></script></body></html>
