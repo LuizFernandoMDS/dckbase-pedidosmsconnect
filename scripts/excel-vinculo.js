@@ -9,13 +9,13 @@ const excelFields={
 };
 const excelStates=new Map([
  ['sms enviado','SMS enviado'],['sms reenviado','SMS reenviado'],
- ['portada','Portada'],['linha portada','Portada'],['concluida','Portada'],
- ['negada','Negada'],['erro de portabilidade','Negada'],
+ ['portado','Portada'],['portabilidade concluida','Portada'],['portada','Portada'],['linha portada','Portada'],['concluida','Portada'],
+ ['portabilidade negada','Negada'],['negado','Negada'],['negada','Negada'],['erro de portabilidade','Negada'],
  ['aguardando aceite','Aguardando aceite'],['pendente','Pendente'],
- ['spn solicitado','SPN solicitado'],['limpeza de spn aberta','SPN solicitado'],
+ ['spn solicitado','SPN solicitado'],['limpeza aberta','SPN solicitado'],['limpeza de spn refeita','SPN solicitado'],['limpeza de spn aberta','SPN solicitado'],
  ['spn liberado','SPN liberado'],['limpeza de spn feita','SPN liberado']
 ]);
-let excelHandle=null,excelSyncBusy=false,excelVersion='',excelFailureCount=0;
+let excelHandle=null,excelFileName='',excelSyncBusy=false,excelReadBusy=false,excelVersion='',excelFailureCount=0;
 
 function excelStatus(message){
  const node=$('excelSyncStatus');
@@ -110,7 +110,7 @@ function applyExcelRows(input,batch){
   const note=value('note'),time=excelTime(value('time'));
   const cnpj=digits(row[base.cnpj]);
   if(cnpj&&targets.some(target=>target.order.cnpj&&digits(target.order.cnpj)!==cnpj.padStart(14,'0'))){issue('CNPJ divergente do pedido vinculado');continue}
-  if(!status){issue('situação não reconhecida');continue}
+  if(!status){issue('situação não reconhecida: “'+value('status')+'”');continue}
   if(!date||date>today()){issue('informe uma data da tratativa válida');continue}
   if(value('due')&&!due){issue('confira a data de previsão ou retorno');continue}
   if(status==='Negada'&&!note){issue('informe o motivo da negativa');continue}
@@ -195,6 +195,7 @@ async function readLinkedExcel(file,manual){
   const batch=excelBatch(file.name);
   if(!batch){
    if(manual)importDialog(portfolios[1],file,original=>readLinkedExcel(original,true));
+   else excelStatus('Vínculo autorizado. Importe o lote neste endereço para sincronizar as situações.');
    return;
   }
   const sheets=await workbook(file);
@@ -205,8 +206,8 @@ async function readLinkedExcel(file,manual){
   excelVersion=version;excelFailureCount=0;
   const details=result.issues?.slice(0,3).join(' ');
   excelStatus((excelHandle?'Excel vinculado · ':'Leitura manual · ')+file.name+' · '+result.message+(details?' '+details:''));
-  $('excelLink').textContent=excelHandle?'Trocar arquivo vinculado':'Vincular Excel';
-  if(result.applied?.length)showExcelChanges(result.applied,file.name);
+  $('excelLink').textContent=excelHandle?.kind==='file'?'Trocar arquivo vinculado':'Vincular Excel';
+  if(result.applied?.length){showExcelChanges(result.applied,file.name);$('excelSyncChanges').open=true;}
   else if($('excelSyncChanges').hidden){
    const orders=new Map(data.map(o=>[o.id,o]));
    const saved=batch.links.flat().flatMap(link=>{
@@ -221,40 +222,108 @@ async function readLinkedExcel(file,manual){
  }finally{excelSyncBusy=false}
 }
 
-async function syncExcelHandle(manual){
- if(excelSyncBusy||!excelHandle)return;
+async function excelBindingStore(mode,action){
+ const db=await new Promise((resolve,reject)=>{
+  const request=indexedDB.open('dckbase-excel-vinculo',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('vinculo');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
  try{
-  if(manual&&excelHandle.requestPermission&&await excelHandle.requestPermission({mode:'read'})!=='granted')
-   throw Error('Permissão de leitura não concedida.');
-  await readLinkedExcel(await excelHandle.getFile(),manual);
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('vinculo',mode),request=action(tx.objectStore('vinculo'));
+   tx.oncomplete=()=>resolve(request.result);
+   tx.onerror=()=>reject(tx.error);
+   tx.onabort=()=>reject(tx.error);
+  });
+ }finally{db.close()}
+}
+
+function setExcelBinding(handle,fileName=''){
+ excelHandle=handle;excelFileName=fileName;excelVersion='';excelFailureCount=0;
+ $('excelManualRead').hidden=false;
+ const binding={handle,fileName};
+ excelBindingStore('readwrite',store=>store.put(binding,'ativo')).catch(()=>{});
+}
+
+async function syncExcelHandle(manual){
+ if(excelSyncBusy||excelReadBusy||!excelHandle)return;
+ excelReadBusy=true;
+ const handle=excelHandle;
+ try{
+  const permission=manual&&handle.requestPermission?await handle.requestPermission({mode:'read'}):
+   handle.queryPermission?await handle.queryPermission({mode:'read'}):'granted';
+  if(permission!=='granted'){
+   excelStatus('Vínculo aguardando permissão. Clique em Sincronizar agora para liberar a leitura.');
+   return;
+  }
+  const fileHandle=handle.kind==='directory'?await handle.getFileHandle(excelFileName):handle;
+  const file=await fileHandle.getFile();
+  if(handle===excelHandle)await readLinkedExcel(file,manual);
  }catch(error){
   excelFailureCount++;
-  if(manual||excelFailureCount>=3)excelStatus('A leitura do arquivo falhou. Salve no Excel e, se necessário, vincule novamente. '+error.message);
- }
+  if(manual||excelFailureCount>=3)excelStatus('A leitura do arquivo falhou. Salve no Excel e verifique o vínculo. '+error.message);
+ }finally{excelReadBusy=false}
 }
 $('excelLink').onclick=async()=>{
  if(!window.showOpenFilePicker){
-  excelStatus('Leitura automática indisponível neste navegador. Selecione o XLSX salvo para sincronizar manualmente.');
+  excelStatus('Leitura contínua indisponível neste navegador. Abra o painel no Chrome ou use a seleção manual.');
   $('excelSyncFile').click();
   return;
  }
  try{
   const [handle]=await window.showOpenFilePicker({multiple:false,types:[{description:'Planilha do Excel',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});
   if(!handle)return;
-  excelHandle=handle;excelVersion='';
+  setExcelBinding(handle);
   await syncExcelHandle(true);
  }catch(error){
-  if(error.name!=='AbortError')excelStatus('O navegador não liberou o vínculo contínuo. Abra o painel pelo endereço local do servidor ou use Sincronizar agora.');
+  if(error.name!=='AbortError')excelStatus('O navegador não liberou a leitura contínua. Abra o painel pelo endereço local do servidor ou use a leitura manual.');
+ }
+};
+$('excelLinkFolder').onclick=async()=>{
+ if(!window.showDirectoryPicker)return excelStatus('O navegador não oferece vínculo por pasta. Use o Chrome ou faça a leitura manual.');
+ try{
+  const folder=await window.showDirectoryPicker({mode:'read'});
+  const files=[];
+  for await(const [name,handle] of folder.entries()){
+   if(handle.kind==='file'&&!name.startsWith('~$')&&/\.xlsx$/i.test(name)&&excelBatch(name))files.push(name);
+  }
+  if(!files.length)return excelStatus('A pasta não contém o XLSX do lote importado. Confira a pasta onde o Excel salva o arquivo.');
+  const selected=batches.find(batch=>batch.id===$('operationBatch').value)?.name.split(' · ')[0];
+  const exact=files.find(name=>name===selected);
+  if(exact||files.length===1){
+   setExcelBinding(folder,exact||files[0]);
+   await syncExcelHandle(false);
+   return;
+  }
+  const dialog=$('bulkDialog');
+  dialog.innerHTML='<div class="row between"><h2>Escolher o XLSX da pasta</h2><form method="dialog"><button>Cancelar</button></form></div>'+
+   '<label>Planilha<select id="excelFolderFile">'+options(files,files[0])+'</select></label>'+
+   '<div class="actions"><button type="button" class="primary" id="confirmExcelFolder">Vincular planilha</button></div>';
+  $('confirmExcelFolder').onclick=()=>{
+   setExcelBinding(folder,$('excelFolderFile').value);dialog.close();syncExcelHandle(false);
+  };
+  dialog.showModal();
+ }catch(error){
+  if(error.name!=='AbortError')excelStatus('O navegador não liberou a pasta. Confira a permissão ou use a leitura manual.');
  }
 };
 $('excelSync').onclick=()=>excelHandle?syncExcelHandle(true):$('excelSyncFile').click();
+$('excelManualRead').onclick=()=>$('excelSyncFile').click();
 $('excelSyncFile').onchange=event=>{
  const file=event.target.files[0];event.target.value='';
  if(file)readLinkedExcel(file,true);
 };
 setInterval(()=>{if(excelHandle)syncExcelHandle(false)},2000);
 window.addEventListener('focus',()=>{if(excelHandle)syncExcelHandle(false)});
-
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&excelHandle)syncExcelHandle(false);
 });
+if(typeof indexedDB!=='undefined'){
+ excelBindingStore('readonly',store=>store.get('ativo')).then(binding=>{
+  if(excelHandle||!binding?.handle)return;
+  excelHandle=binding.handle;excelFileName=binding.fileName;
+  $('excelManualRead').hidden=false;
+  syncExcelHandle(false);
+ }).catch(()=>{});
+}

@@ -341,3 +341,5 @@ body .hero h1 {
  text-align:left;overflow-wrap:anywhere;white-space:normal;max-width:100%;
 }
 .operation-negative-reason {color:var(--critical);padding:8px;border-radius:8px;background:var(--critical-bg)}
+
+#excelManualRead[hidden] {display:none}
